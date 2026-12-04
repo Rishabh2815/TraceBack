@@ -1,7 +1,7 @@
 {
   "benchmark": "Traceback live synthetic checkout traffic",
-  "started_at_utc": "2026-12-04T19:25:40.721493+00:00",
-  "completed_at_utc": "2026-12-04T19:25:44.213608+00:00",
+  "started_at_utc": "2026-12-04T19:31:40.746223+00:00",
+  "completed_at_utc": "2026-12-04T19:31:45.298880+00:00",
   "environment": "local Docker Compose; synthetic data; one host; SQLite",
   "profile": {
     "healthy_requests": 120,
@@ -12,13 +12,13 @@
   "healthy_traffic": {
     "successes": 120,
     "failures": 0,
-    "requests_per_second": 111.35,
+    "requests_per_second": 114.89,
     "latency_ms": {
-      "min": 42.55,
-      "p50": 86.25,
-      "p95": 115.25,
-      "p99": 124.83,
-      "max": 134.02
+      "min": 32.17,
+      "p50": 82.48,
+      "p95": 117.55,
+      "p99": 125.03,
+      "max": 127.73
     },
     "correlated_trace_ids": 120
   },
@@ -26,7 +26,7 @@
     "slow_payment": {
       "requests": 4,
       "expected_delay_observed": 4,
-      "latency_ms_p50": 1228.16
+      "latency_ms_p50": 1221.67
     },
     "payment_errors": {
       "requests": 4,
@@ -62,5 +62,5 @@
     "incidents_available_after_traffic": true
   },
   "pass": true,
-  "resume_safe_summary": "Load-tested a local three-service checkout demo with 120/120 successful healthy requests at 10 concurrent workers (111.35 req/s; p95 115 ms); validated 120/120 correlated traces, 4/4 injected payment failures surfacing as gateway 502s, and 384 ingested telemetry events. Synthetic local benchmark; not a production capacity or customer-impact claim."
+  "resume_safe_summary": "Load-tested a local three-service checkout demo with 120/120 successful healthy requests at 10 concurrent workers (114.89 req/s; p95 118 ms); validated 120/120 correlated traces, 4/4 injected payment failures surfacing as gateway 502s, and 384 ingested telemetry events. Synthetic local benchmark; not a production capacity or customer-impact claim."
 }

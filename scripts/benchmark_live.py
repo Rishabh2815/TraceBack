@@ -209,7 +209,7 @@ def main() -> int:
         "",
         "These are measurements from one local synthetic run against this Compose setup. Keep the scope and workload in the resume bullet; rerun on the target environment before making a production-scale claim.",
         "",
-        "Reproduce with: `python scripts/benchmark_live.py --api http://localhost:8002 --gateway http://localhost:8001 --requests 120 --concurrency 10 --latency-faults 4 --error-faults 4`.",
+        "Reproduce with: `docker compose exec traceback python /app/scripts/benchmark_live.py --api http://localhost:8000 --gateway http://gateway:8080 --requests 120 --concurrency 10 --latency-faults 4 --error-faults 4`.",
     ]
     (report_dir / "benchmark_latest.md").write_text("\n".join(markdown) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))

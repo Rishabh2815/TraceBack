@@ -60,13 +60,13 @@ This is a local hackathon simulation, not production payment or inventory softwa
 With Docker Compose running, the labeled smoke evaluation checks expected service diagnosis, change correlation, runbook retrieval, evidence references, and qualified causality language:
 
 ```bash
-python scripts/run_eval.py http://localhost:8002
+docker compose exec traceback python /app/scripts/run_eval.py http://localhost:8000
 ```
 
 Run a reproducible live traffic profile:
 
 ```bash
-python scripts/benchmark_live.py --api http://localhost:8002 --gateway http://localhost:8001 --requests 120 --concurrency 10 --latency-faults 4 --error-faults 4
+docker compose exec traceback python /app/scripts/benchmark_live.py --api http://localhost:8000 --gateway http://gateway:8080 --requests 120 --concurrency 10 --latency-faults 4 --error-faults 4
 ```
 
 The benchmark reports request rate, p50/p95/p99 latency, correlated traces, injected fault behavior, service health, and telemetry delivery. It writes `reports/benchmark_latest.json` and `reports/benchmark_latest.md`. Results are from synthetic traffic on one local Docker host with SQLite; they are not production capacity claims.

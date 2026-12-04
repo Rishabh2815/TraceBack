@@ -72,18 +72,23 @@ The mock investigator is deterministic and cites only retrieved evidence. The op
 
 See `docs/architecture.md`, `docs/evaluation.md`, and `docs/roadmap.md` for design details and extension points.
 
-## Run the starter evaluation
+## Run the evaluations and traffic benchmark
 
-With the API running and a clean local database, use:
+With Docker Compose running, execute the labeled incident evaluation:
 
 ```bash
-python scripts/run_eval.py http://localhost:8002
+docker compose exec traceback python /app/scripts/run_eval.py http://localhost:8000
 ```
 
-It triggers the known-answer scenario and checks service detection, diagnosis wording, runbook retrieval, evidence references, and qualified causality language. This is a smoke evaluation, not a statistically meaningful benchmark.
+It checks the expected service diagnosis, change correlation, runbook retrieval, evidence references, and qualified causality language. This is a single-case smoke evaluation, not a statistical benchmark.
 
-Run the live traffic benchmark with python scripts/benchmark_live.py --api http://localhost:8002 --gateway http://localhost:8001 --requests 120 --concurrency 10 --latency-faults 4 --error-faults 4. The measured results are saved under eports/; they describe synthetic local traffic, not production capacity.
+Run a live traffic profile and save the measured results to `reports/`:
 
+```bash
+docker compose exec traceback python /app/scripts/benchmark_live.py --api http://localhost:8000 --gateway http://gateway:8080 --requests 120 --concurrency 10 --latency-faults 4 --error-faults 4
+```
+
+The benchmark measures synthetic local traffic on one Docker host with SQLite; it does not establish production capacity.
 ## Deploying to Vercel
 
 See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for the Vercel setup, PostgreSQL configuration, and deployment steps.
