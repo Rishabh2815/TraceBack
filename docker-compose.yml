@@ -2,7 +2,7 @@ services:
   traceback:
     build: .
     ports:
-      - "8000:8000"
+      - "8002:8000"
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_PATH: /app/data/traceback.db
@@ -13,6 +13,52 @@ services:
     volumes:
       - traceback-data:/app/data
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  gateway:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    environment:
+      SERVICE_NAME: gateway
+      PORT: 8080
+      TRACEBACK_URL: http://traceback:8000
+      INVENTORY_URL: http://inventory:8080
+      PAYMENT_URL: http://payment:8080
+    ports:
+      - "8001:8080"
+    depends_on:
+      traceback:
+        condition: service_healthy
+      inventory:
+        condition: service_started
+      payment:
+        condition: service_started
+    restart: unless-stopped
+
+  inventory:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    environment:
+      SERVICE_NAME: inventory
+      PORT: 8080
+      TRACEBACK_URL: http://traceback:8000
+    restart: unless-stopped
+
+  payment:
+    build:
+      context: .
+      dockerfile: services/Dockerfile
+    environment:
+      SERVICE_NAME: payment
+      PORT: 8080
+      TRACEBACK_URL: http://traceback:8000
+    restart: unless-stopped
+
 volumes:
   traceback-data:
-
