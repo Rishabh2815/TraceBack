@@ -1,6 +1,7 @@
 """Replay the known-answer demo scenario against a running Traceback API."""
 import json
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -19,6 +20,18 @@ def main() -> int:
     cases = json.loads((ROOT / "data/eval/cases.json").read_text(encoding="utf-8"))
     case = next(c for c in cases if c["scenario"] == "bad-deploy")
     result = request("/demo/scenarios/bad-deploy/trigger", "POST")
+    job_id = result.get("analysis_job_id")
+    if job_id:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            job = request(f"/ops/jobs/{job_id}")
+            if job["status"] == "succeeded":
+                break
+            if job["status"] == "failed":
+                raise RuntimeError(f"Scenario analysis job failed: {job_id}")
+            time.sleep(0.25)
+        else:
+            raise TimeoutError(f"Scenario analysis job did not finish: {job_id}")
     incident_ids = list(result.get("incident_ids", []))
     reused_existing = False
     if not incident_ids:
@@ -65,6 +78,6 @@ def write_report(output: dict) -> None:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (urllib.error.URLError, TimeoutError) as exc:
+    except (urllib.error.URLError, TimeoutError, RuntimeError) as exc:
         print(f"Could not reach Traceback API at {BASE}: {exc}", file=sys.stderr)
         raise SystemExit(2)
