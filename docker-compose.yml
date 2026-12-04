@@ -1,0 +1,16 @@
+services:
+  traceback:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_PATH: /app/data/traceback.db
+      INVESTIGATOR_MODE: ${INVESTIGATOR_MODE:-mock}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    volumes:
+      - traceback-data:/app/data
+    restart: unless-stopped
+volumes:
+  traceback-data:
