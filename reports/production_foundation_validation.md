@@ -18,10 +18,13 @@
 | Fault injection | PASS | 4/4 slow-payment faults observed; 4/4 payment errors surfaced as gateway 502 |
 | Telemetry ingestion | PASS | 384/384 expected events persisted across the three services |
 | Queue processing | PASS | Queue drained; 0 queued, processing, retry, or failed jobs after the benchmark |
+| Worker retry and dead-letter | PASS | One deliberately invalid job retried five attempts and reached `failed`; the disposable test row was then removed |
 | Duplicate delivery | PASS | Repeated event ID inserted once; second request reported one duplicate; analysis job succeeded |
 | PostgreSQL restart persistence | PASS | API recovered; the synthetic event remained in PostgreSQL; migrations 1 and 2 remained applied |
 
 The worker log showed successful job completions and no retry or failure entries during the traffic run.
+
+The repository has no separate pytest or unittest suite yet; this validation uses the checked-in incident evaluation and traffic benchmark plus targeted queue integration checks.
 
 ## Resume-safe wording
 
