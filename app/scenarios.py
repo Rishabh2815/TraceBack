@@ -2,7 +2,6 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from . import db
 from .models import TelemetryEvent
-from .worker import process_ingestion
 
 
 def run_scenario(scenario_id: str) -> dict:
@@ -13,13 +12,13 @@ def run_scenario(scenario_id: str) -> dict:
     service = "checkout"
     deploy = {"id": f"deploy-{run_id}", "timestamp": now.isoformat(), "service": service,
               "version": "v2.4.1", "summary": "Raised connection pool size; introduced timeout regression", "environment": "demo"}
-    db.insert_deployment(deploy)
+    events = []
     for i in range(10):
         ts = now - timedelta(minutes=8) + timedelta(seconds=i * 25)
         event = TelemetryEvent(id=f"{run_id}-baseline-{i}", timestamp=ts, service=service,
             kind="request", severity="info", message="POST /checkout completed", trace_id=f"trace-{run_id}-{i}",
             attributes={"status_code": 200, "latency_ms": 90 + i * 3, "scenario_run": run_id}).model_dump(mode="json")
-        db.insert_event(event)
+        events.append(event)
     for i in range(12):
         ts = now - timedelta(minutes=3) + timedelta(seconds=i * 12)
         is_error = i % 4 != 0
@@ -28,7 +27,7 @@ def run_scenario(scenario_id: str) -> dict:
             message="ERROR upstream payment request timed out" if is_error else "WARN retrying upstream request",
             trace_id=f"trace-{run_id}-{i}", attributes={"status_code": 504 if is_error else 200,
             "latency_ms": 2100 + i * 75, "scenario_run": run_id}).model_dump(mode="json")
-        db.insert_event(event)
-    incident_ids = process_ingestion()
-    return {"scenario_run_id": run_id, "events_written": 22, "deployments_written": 1,
-            "incident_ids": incident_ids, "message": "Bad deployment scenario injected and analyzed."}
+        events.append(event)
+    inserted, deployment_inserted, job_id = db.record_scenario(deploy, events)
+    return {"scenario_run_id": run_id, "events_written": inserted, "deployments_written": int(deployment_inserted),
+            "incident_ids": [], "analysis_job_id": job_id, "message": "Bad deployment scenario injected; analysis queued."}

@@ -217,7 +217,7 @@ $('#trigger').addEventListener('click', async event => {
     const result = await api('/demo/scenarios/bad-deploy/trigger', {method:'POST'});
     selectedId = result.incident_ids?.at(-1) || null;
     await refreshDashboard(true);
-    showToast(`Incident drill complete · ${result.events_written} events ingested`);
+    showToast(`Analysis queued · ${result.events_written} events ingested`);
   } catch (error) { showToast(error.message || 'Incident drill failed', true); }
   finally { button.disabled = false; button.querySelector('span').textContent = 'Run incident drill'; }
 });

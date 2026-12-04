@@ -6,13 +6,13 @@ Traceback is a local-first AI/ML incident investigator. It ingests service event
 
 | Path | Contents |
 |---|---|
-| `app/` | Traceback API, incident analysis, persistence, and dashboard assets |
+| `app/` | Traceback API, incident analysis, durable queue worker, persistence, and dashboard assets |
 | `services/` | Demo inventory and payment services used by the live checkout topology |
 | `data/runbooks/` | Operational guidance retrieved during investigations |
 | `data/eval/` | Labeled cases for the incident evaluation |
-| `migrations/` | Versioned database schema migrations |
+| `migrations/` | Versioned database and job queue schema migrations |
 | `scripts/` | Evaluation and live traffic benchmark commands |
-| `reports/` | Latest generated evaluation and benchmark results |
+| `reports/` | Latest generated evaluation, benchmark, and production-foundation validation results |
 | `docs/` | Architecture, evaluation, demo, and roadmap documentation |
 | Repository root | Docker Compose, container, Python, and Vercel configuration files kept where their tools expect them |
 
@@ -36,11 +36,17 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
+In a second terminal, start the job worker:
+
+```bash
+python -m app.worker_runner
+```
+
 ## What is implemented
 
 - Event and deployment ingestion with stable IDs and duplicate-safe writes.
 - PostgreSQL persistence in Docker Compose, with SQLite available for lightweight local runs; schema changes are applied through versioned SQL migrations.
-- A background task pipeline for detection and report generation.
+- A PostgreSQL-backed durable job queue with at-least-once processing, leases, retries, and a separate worker process.
 - Rolling baseline detection, deploy correlation, and evidence selection.
 - Keyword runbook retrieval with a lightweight local TF-IDF style ranker; no embedding service required.
 - Deterministic investigator with an optional OpenAI-compatible API mode.
@@ -50,9 +56,11 @@ uvicorn app.main:app --reload
 ## Architecture
 
 ```text
-scenario generator -> POST /events and /deployments -> FastAPI -> PostgreSQL (SQLite fallback)
-                                                       |
-                                                       +-> detection worker
+scenario generator -> POST /events and /deployments -> FastAPI -- transaction --> PostgreSQL
+                                                                                  |                         |
+                                                                                  |                     durable jobs
+                                                                                  |                         v
+                                                                                  +--------------------> worker
                                                             -> anomaly windows
                                                             -> deploy correlation
                                                             -> runbook retrieval
@@ -60,13 +68,15 @@ scenario generator -> POST /events and /deployments -> FastAPI -> PostgreSQL (SQ
                                                             -> dashboard/API
 ```
 
-The API acknowledges ingestion before analysis. Analysis still runs through FastAPI background tasks; durable job processing and independent workers are the next reliability milestone. SQLite remains available for lightweight single-process runs.
+The API writes telemetry and its analysis job in one transaction, then returns 202 Accepted. The worker claims jobs with leases, retries failures with backoff, and reclaims work after a crash. PostgreSQL is the default Compose store; SQLite remains available for lightweight local runs.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `DATABASE_URL` | Compose PostgreSQL | PostgreSQL connection string; set this for hosted deployments |
+| `WORKER_POLL_INTERVAL_SECONDS` | `0.5` | Worker idle polling interval |
+| `JOB_LEASE_SECONDS` | `300` | Time before an abandoned job can be reclaimed |
 | `DATABASE_PATH` | `./data/traceback.db` | SQLite database path when `DATABASE_URL` is unset |
 | `INVESTIGATOR_MODE` | `mock` | `mock` or `openai` |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint |
@@ -77,7 +87,8 @@ The mock investigator is deterministic and cites only retrieved evidence. The op
 
 ## API quick reference
 
-- `POST /events` — ingest one event or an `{"events": [...]}` batch.
+- `POST /events` — accept one event or an `{"events": [...]}` batch and queue analysis.
+- `GET /ops/jobs/{id}` — inspect a queued analysis or investigation job.
 - `POST /deployments` — record a deploy.
 - `GET /incidents` — list detected incidents.
 - `GET /incidents/{id}` — incident, evidence, report, and timeline.
@@ -103,10 +114,12 @@ Run a live traffic profile and save the measured results to `reports/`:
 docker compose exec traceback python /app/scripts/benchmark_live.py --api http://localhost:8000 --gateway http://gateway:8080 --requests 120 --concurrency 10 --latency-faults 4 --error-faults 4
 ```
 
-The benchmark measures synthetic local traffic on one Docker host with SQLite; it does not establish production capacity.
+The benchmark measures synthetic local traffic on one Docker host with PostgreSQL; it does not establish production capacity.
+
+The latest run and queue checks are recorded in [the production-foundation validation report](reports/production_foundation_validation.md): 120/120 successful healthy checkouts, 81.62 requests/s, 120 correlated traces, 384 telemetry events, and a drained queue. The report also records the PostgreSQL restart, duplicate-delivery, retry, and labeled-evaluation checks.
 ## Deploying to Vercel
 
-See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for the Vercel setup, PostgreSQL configuration, and deployment steps.
+The Vercel function writes jobs to PostgreSQL; it does not run the long-lived worker. Deploy `python -m app.worker_runner` as a separate always-on service using the same `DATABASE_URL`. See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for setup details.
 
 
 ## Live multi-service incident demo

@@ -40,6 +40,23 @@ services:
       timeout: 3s
       retries: 20
 
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker_runner"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-traceback}:${POSTGRES_PASSWORD:-traceback-local}@postgres:5432/${POSTGRES_DB:-traceback}}
+      DATABASE_PATH: /app/data/traceback.db
+      INVESTIGATOR_MODE: ${INVESTIGATOR_MODE:-mock}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-0.5}
+      JOB_LEASE_SECONDS: ${JOB_LEASE_SECONDS:-300}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   gateway:
     build:
       context: .

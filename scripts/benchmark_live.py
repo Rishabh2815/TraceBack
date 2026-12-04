@@ -115,19 +115,28 @@ def main() -> int:
 
     total_requests = args.requests + args.latency_faults + args.error_faults
     expected_events = total_requests * 3
-    deadline = time.monotonic() + 45
+    deadline = time.monotonic() + 60
+    failed_jobs_before = int(before.get("jobs", {}).get("failed", 0))
     after = before
+    event_delta = 0
+    active_jobs = {}
     while time.monotonic() < deadline:
         try:
             after = get_json(f"{api_url}/ops/overview")
         except Exception:
             time.sleep(0.5)
             continue
-        if int(after.get("events_last_hour", 0)) - int(before.get("events_last_hour", 0)) >= expected_events:
+        event_delta = int(after.get("events_last_hour", 0)) - int(before.get("events_last_hour", 0))
+        active_jobs = after.get("jobs", {})
+        if (event_delta >= expected_events
+                and not any(active_jobs.get(state, 0) for state in ("queued", "processing", "retry"))):
             break
         time.sleep(0.5)
-    event_delta = int(after.get("events_last_hour", 0)) - int(before.get("events_last_hour", 0))
     checks["telemetry_ingested_for_each_service_call"] = event_delta >= expected_events
+    checks["analysis_queue_drained"] = not any(
+        active_jobs.get(state, 0) for state in ("queued", "processing", "retry")
+    )
+    checks["no_new_jobs_dead_lettered"] = int(active_jobs.get("failed", 0)) <= failed_jobs_before
 
     services_after = {s["name"]: s["status"] for s in after.get("services", [])}
     checks["all_demo_services_healthy_after_run"] = all(services_after.get(name) == "healthy" for name in ("gateway", "inventory", "payment"))
@@ -141,7 +150,7 @@ def main() -> int:
         "benchmark": "Traceback live synthetic checkout traffic",
         "started_at_utc": started_at.isoformat(),
         "completed_at_utc": datetime.now(timezone.utc).isoformat(),
-        "environment": "local Docker Compose; synthetic data; one host; SQLite",
+        "environment": "local Docker Compose; synthetic data; one host; PostgreSQL",
         "profile": {"healthy_requests": args.requests, "concurrency": args.concurrency,
                     "latency_fault_requests": args.latency_faults, "payment_error_requests": args.error_faults},
         "healthy_traffic": {
@@ -162,7 +171,7 @@ def main() -> int:
                                "gateway_502_responses": sum(x["status"] == 502 for x in error_fault_results),
                                "trace_ids_returned": sum(bool(x["trace_correlated"]) for x in error_fault_results)},
         },
-        "telemetry": {"expected_minimum_events": expected_events, "observed_event_delta": event_delta,
+        "telemetry": {"expected_minimum_events": expected_events, "observed_event_delta": event_delta, "analysis_jobs": active_jobs,
                        "events_per_checkout_observed": round(event_delta / total_requests, 2) if total_requests else 0,
                        "services_healthy_after_run": {s["name"]: s["status"] for s in after.get("services", [])}},
         "incident_services_observed": incident_services,

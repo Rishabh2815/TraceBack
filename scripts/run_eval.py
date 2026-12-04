@@ -1,6 +1,7 @@
 """Replay the known-answer demo scenario against a running Traceback API."""
 import json
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -18,7 +19,21 @@ def request(path: str, method: str = "GET"):
 def main() -> int:
     cases = json.loads((ROOT / "data/eval/cases.json").read_text(encoding="utf-8"))
     case = next(c for c in cases if c["scenario"] == "bad-deploy")
+    incidents_before = request("/incidents")
+    incident_ids_before = {incident["id"] for incident in incidents_before}
     result = request("/demo/scenarios/bad-deploy/trigger", "POST")
+    job_id = result.get("analysis_job_id")
+    if job_id:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            job = request(f"/ops/jobs/{job_id}")
+            if job["status"] == "succeeded":
+                break
+            if job["status"] == "failed":
+                raise RuntimeError(f"Scenario analysis job failed: {job_id}")
+            time.sleep(0.25)
+        else:
+            raise TimeoutError(f"Scenario analysis job did not finish: {job_id}")
     incident_ids = list(result.get("incident_ids", []))
     reused_existing = False
     if not incident_ids:
@@ -27,7 +42,7 @@ def main() -> int:
         candidates = [i for i in request("/incidents") if i.get("service") == case["expected_service"]]
         if candidates:
             incident_ids = [candidates[0]["id"]]
-            reused_existing = True
+            reused_existing = candidates[0]["id"] in incident_ids_before
     incidents = [request(f"/incidents/{incident_id}") for incident_id in incident_ids]
     chosen = next((i for i in incidents if i["service"] == case["expected_service"]), None)
     if not chosen:
@@ -65,6 +80,7 @@ def write_report(output: dict) -> None:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (urllib.error.URLError, TimeoutError) as exc:
+    except (urllib.error.URLError, TimeoutError, RuntimeError) as exc:
         print(f"Could not reach Traceback API at {BASE}: {exc}", file=sys.stderr)
         raise SystemExit(2)
+
