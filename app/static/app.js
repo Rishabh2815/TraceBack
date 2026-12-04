@@ -94,7 +94,7 @@ function renderOverview() {
   $('#open-foot').textContent = open.length ? `${open.length} require attention` : 'No active incidents';
   $('#critical-foot').textContent = critical ? 'Immediate response recommended' : 'No critical incidents';
   $('#services-foot').textContent = configured ? `${healthy} healthy · ${configured - healthy} need attention` : 'Service probes not configured';
-  $('#storage-label').textContent = `${overview.storage || 'unknown'} storage`;
+  $('#storage-label').textContent = String(overview.storage || 'unknown').toUpperCase();
   $('#updated-at').textContent = new Intl.DateTimeFormat([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}).format(new Date(overview.generated_at));
   $('#last-signal').textContent = overview.latest_event_at ? `Latest signal ${relativeTime(overview.latest_event_at)} ago` : 'No signals received yet';
   const allHealthy = configured > 0 && healthy === configured;
