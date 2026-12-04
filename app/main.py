@@ -3,7 +3,9 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Lock
 from time import perf_counter
+import time
 from urllib.request import urlopen
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -16,6 +18,35 @@ from .worker import process_incident, process_ingestion
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+_ingestion_state_lock = Lock()
+_ingestion_running = False
+_ingestion_pending = False
+
+
+def process_ingestion_coalesced() -> None:
+    """Coalesce concurrent event writes into a bounded number of analysis passes."""
+    global _ingestion_running, _ingestion_pending
+    with _ingestion_state_lock:
+        _ingestion_pending = True
+        if _ingestion_running:
+            return
+        _ingestion_running = True
+    try:
+        while True:
+            # Let a short burst of requests join this pass before scanning the window.
+            time.sleep(0.1)
+            with _ingestion_state_lock:
+                _ingestion_pending = False
+            process_ingestion()
+            with _ingestion_state_lock:
+                if _ingestion_pending:
+                    continue
+                _ingestion_running = False
+                return
+    except Exception:
+        with _ingestion_state_lock:
+            _ingestion_running = False
+        raise
 
 
 @asynccontextmanager
@@ -83,14 +114,14 @@ def ops_overview():
 def ingest_events(payload: TelemetryEvent | EventBatch, background: BackgroundTasks):
     events = payload.events if isinstance(payload, EventBatch) else [payload]
     inserted = sum(db.insert_event(e.model_dump(mode="json")) for e in events)
-    background.add_task(process_ingestion)
+    background.add_task(process_ingestion_coalesced)
     return {"received": len(events), "inserted": inserted, "duplicates": len(events) - inserted, "analysis": "queued"}
 
 
 @app.post("/deployments")
 def ingest_deployment(payload: Deployment, background: BackgroundTasks):
     inserted = db.insert_deployment(payload.model_dump(mode="json"))
-    background.add_task(process_ingestion)
+    background.add_task(process_ingestion_coalesced)
     return {"inserted": inserted, "id": payload.id}
 
 

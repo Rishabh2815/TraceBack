@@ -1,0 +1,66 @@
+{
+  "benchmark": "Traceback live synthetic checkout traffic",
+  "started_at_utc": "2026-12-04T19:25:40.721493+00:00",
+  "completed_at_utc": "2026-12-04T19:25:44.213608+00:00",
+  "environment": "local Docker Compose; synthetic data; one host; SQLite",
+  "profile": {
+    "healthy_requests": 120,
+    "concurrency": 10,
+    "latency_fault_requests": 4,
+    "payment_error_requests": 4
+  },
+  "healthy_traffic": {
+    "successes": 120,
+    "failures": 0,
+    "requests_per_second": 111.35,
+    "latency_ms": {
+      "min": 42.55,
+      "p50": 86.25,
+      "p95": 115.25,
+      "p99": 124.83,
+      "max": 134.02
+    },
+    "correlated_trace_ids": 120
+  },
+  "fault_injection": {
+    "slow_payment": {
+      "requests": 4,
+      "expected_delay_observed": 4,
+      "latency_ms_p50": 1228.16
+    },
+    "payment_errors": {
+      "requests": 4,
+      "gateway_502_responses": 4,
+      "trace_ids_returned": 4
+    }
+  },
+  "telemetry": {
+    "expected_minimum_events": 384,
+    "observed_event_delta": 384,
+    "events_per_checkout_observed": 3.0,
+    "services_healthy_after_run": {
+      "gateway": "healthy",
+      "inventory": "healthy",
+      "payment": "healthy"
+    }
+  },
+  "incident_services_observed": [
+    "checkout",
+    "gateway",
+    "payment"
+  ],
+  "checks": {
+    "traceback_api_healthy": true,
+    "gateway_healthy": true,
+    "dependencies_healthy_before_run": true,
+    "healthy_requests_returned_200": true,
+    "trace_ids_correlated_across_services": true,
+    "latency_faults_completed_with_expected_delay": true,
+    "payment_errors_surfaced_as_gateway_502": true,
+    "telemetry_ingested_for_each_service_call": true,
+    "all_demo_services_healthy_after_run": true,
+    "incidents_available_after_traffic": true
+  },
+  "pass": true,
+  "resume_safe_summary": "Load-tested a local three-service checkout demo with 120/120 successful healthy requests at 10 concurrent workers (111.35 req/s; p95 115 ms); validated 120/120 correlated traces, 4/4 injected payment failures surfacing as gateway 502s, and 384 ingested telemetry events. Synthetic local benchmark; not a production capacity or customer-impact claim."
+}

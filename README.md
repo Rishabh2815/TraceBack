@@ -10,13 +10,13 @@ Requirements: Docker Desktop with Compose.
 docker compose up --build
 ```
 
-Open [http://localhost:8002](http://localhost:8002). Click **Run bad deploy scenario** to generate telemetry, detect the incident, and inspect its evidence and report. The API docs are at `/docs`. Port 8002 avoids conflicts with the existing local Traceback app on port 8000.
+Open [http://localhost:8002](http://localhost:8002). Click **Run bad deploy scenario** to generate telemetry, detect the incident, and inspect its evidence and report. The API docs are at `/docs`.
 
 To run without Docker:
 
 ```bash
 python -m venv .venv
-# Windows: .venv\\Scripts\\activate
+# Windows: .venv\Scripts\activate
 source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
@@ -32,19 +32,21 @@ uvicorn app.main:app --reload
 - Deterministic investigator with an optional OpenAI-compatible API mode.
 - Incident dashboard, timeline, evidence links, confidence labels, and counter-checks.
 - Seeded fault scenario and a small labeled evaluation set.
-- Live gateway, inventory, and payment services with correlated trace IDs and request-scoped fault injection.
 
 ## Architecture
 
 ```text
-browser -> gateway:8001 -> inventory:8080
-                      \-> payment:8080
-services -> POST /events -> FastAPI -> SQLite -> detection/investigation -> dashboard
+scenario generator -> POST /events and /deployments -> FastAPI -> SQLite
+                                                       |
+                                                       +-> detection worker
+                                                            -> anomaly windows
+                                                            -> deploy correlation
+                                                            -> runbook retrieval
+                                                            -> investigation report
+                                                            -> dashboard/API
 ```
 
 The API acknowledges ingestion before analysis. The demo uses an in-process worker to keep setup simple; `worker.py` contains the job boundary for moving to Redis/Celery or a managed queue. SQLite is suitable for the single-user demo, not a multi-replica deployment.
-
-See [docs/live-multiservice-demo.md](docs/live-multiservice-demo.md) for live traffic and fault injection commands.
 
 ## Configuration
 
@@ -75,11 +77,20 @@ See `docs/architecture.md`, `docs/evaluation.md`, and `docs/roadmap.md` for desi
 With the API running and a clean local database, use:
 
 ```bash
-python scripts/run_eval.py
+python scripts/run_eval.py http://localhost:8002
 ```
 
 It triggers the known-answer scenario and checks service detection, diagnosis wording, runbook retrieval, evidence references, and qualified causality language. This is a smoke evaluation, not a statistically meaningful benchmark.
 
+Run the live traffic benchmark with python scripts/benchmark_live.py --api http://localhost:8002 --gateway http://localhost:8001 --requests 120 --concurrency 10 --latency-faults 4 --error-faults 4. The measured results are saved under eports/; they describe synthetic local traffic, not production capacity.
+
 ## Deploying to Vercel
 
 See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for the Vercel setup, PostgreSQL configuration, and deployment steps.
+
+
+## Live multi-service incident demo
+
+The Compose stack also runs a gateway, inventory service, and payment service. Start everything with `docker compose up --build`, then open the dashboard at `http://localhost:8002` and the gateway at `http://localhost:8001`.
+
+Generate a healthy checkout with `curl http://localhost:8001/checkout`. Inject a slow payment dependency with `curl "http://localhost:8001/checkout?fault=payment_latency"`, or simulate payment errors with `curl -i "http://localhost:8001/checkout?fault=payment_error"`. Services emit correlated events asynchronously to Traceback, carrying a shared trace ID across the request. See [docs/live-multiservice-demo.md](docs/live-multiservice-demo.md) for the topology and commands.

@@ -1,0 +1,14 @@
+{
+  "case_id": "bad-deploy-v1",
+  "pass": true,
+  "checks": {
+    "service_match": true,
+    "diagnosis_mentions_change": true,
+    "runbook_retrieved": true,
+    "evidence_ids_resolve": true,
+    "causality_qualified": true
+  },
+  "incident_id": "inc-checkout-202612041910",
+  "incident_reused": false,
+  "scenario_run_id": "e70c2ebf"
+}
