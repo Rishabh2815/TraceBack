@@ -4,6 +4,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      DATABASE_URL: ${DATABASE_URL:-}
       DATABASE_PATH: /app/data/traceback.db
       INVESTIGATOR_MODE: ${INVESTIGATOR_MODE:-mock}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
@@ -14,3 +15,4 @@ services:
     restart: unless-stopped
 volumes:
   traceback-data:
+

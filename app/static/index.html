@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151d"><title>Traceback — Incident Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail"><div class="brand"><span class="brand-mark">T</span><span>TRACEBACK</span></div><div class="rail-label">OBSERVABILITY</div><a class="nav active" href="#incidents"><span>◉</span> Incidents <b id="nav-count">0</b></a><a class="nav" href="#architecture"><span>⌘</span> System map</a><div class="rail-bottom"><span class="live-dot"></span> LOCAL DEMO <span class="mono">v1.0</span></div></aside>
+    <main class="main">
+      <header class="topbar"><div><div class="eyebrow">PLATFORM / INCIDENTS</div><h1>Incident intelligence</h1><p class="subhead">Evidence-led investigation across telemetry, changes, and runbooks.</p></div><button id="trigger" class="primary"><span>＋</span> Run bad deploy scenario</button></header>
+      <section class="metrics"><article class="metric"><div class="metric-label">OPEN INCIDENTS</div><div class="metric-value" id="metric-open">—</div><div class="metric-foot"><span class="status-dot red"></span> Needs investigation</div></article><article class="metric"><div class="metric-label">SERVICES MONITORED</div><div class="metric-value">3</div><div class="metric-foot">checkout · payments · catalog</div></article><article class="metric"><div class="metric-label">ANALYSIS MODE</div><div class="metric-value small-value">DETERMINISTIC</div><div class="metric-foot">Local mode · no API key</div></article><article class="metric"><div class="metric-label">INGESTION</div><div class="metric-value small-value"><span class="status-dot green"></span> OPERATIONAL</div><div class="metric-foot" id="health-text">Checking service…</div></article></section>
+      <section class="workspace" id="incidents"><div class="list-panel"><div class="section-head"><div><h2>Recent incidents</h2><p>Detected from service telemetry</p></div><button class="icon-button" id="refresh" title="Refresh">↻</button></div><div id="incident-list" class="incident-list"><div class="empty"><div class="empty-icon">⌁</div><b>No incidents yet</b><span>Trigger the seeded scenario to see an investigation.</span></div></div></div>
+      <div class="detail-panel" id="detail"><div class="empty detail-empty"><div class="empty-icon">◌</div><b>Select an incident</b><span>Evidence, timeline, and investigation will appear here.</span></div></div></section>
+      <footer><span>TRACEBACK <span class="sep">/</span> LOCAL INCIDENT INVESTIGATOR</span><span><a href="/docs">API documentation ↗</a><span class="sep">·</span> seeded demo telemetry</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

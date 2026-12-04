@@ -1,0 +1,20 @@
+# Roadmap
+
+## Current portfolio MVP
+
+- [x] Ingestion APIs and duplicate-safe event storage
+- [x] Seeded bad deployment demo
+- [x] Explainable threshold detector with deployment correlation
+- [x] Evidence-linked report and local runbook retrieval
+- [x] Dashboard and Docker Compose packaging
+- [x] Architecture and evaluation notes
+
+## Next increments
+
+1. Add normal traffic and multiple fault scenarios, including dependency failures and collector gaps.
+2. Build a replay-based evaluator that reports detector and retrieval metrics from the labeled set.
+3. Add service dependency graph and trace-span visualization.
+4. Replace in-process jobs with Redis-backed durable jobs and transactional outbox.
+5. Add PostgreSQL migrations, authentication, tenant isolation, retention, and audit logging.
+6. Add OpenTelemetry SDK instrumentation to demo services and a collector container.
+7. Add model/prompt/index versioning, token and latency telemetry, and report diff view.

@@ -4,7 +4,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
-DATABASE_PATH = Path(os.getenv("DATABASE_PATH", str(DATA_DIR / "traceback.db")))
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+# Vercel's writable filesystem is ephemeral. Use /tmp for a no-setup preview;
+# set DATABASE_URL to PostgreSQL for shared, durable deployment state.
+DATABASE_PATH = Path(os.getenv(
+    "DATABASE_PATH",
+    "/tmp/traceback.db" if os.getenv("VERCEL") else str(DATA_DIR / "traceback.db"),
+))
 RUNBOOK_DIR = DATA_DIR / "runbooks"
 MODE = os.getenv("INVESTIGATOR_MODE", "mock").lower()
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")

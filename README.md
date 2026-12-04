@@ -81,3 +81,8 @@ python scripts/run_eval.py
 ```
 
 It triggers the known-answer scenario and checks service detection, diagnosis wording, runbook retrieval, evidence references, and qualified causality language. This is a smoke evaluation, not a statistically meaningful benchmark.
+
+## Deploying to Vercel
+
+See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for the Vercel setup, PostgreSQL configuration, and deployment steps.
+
