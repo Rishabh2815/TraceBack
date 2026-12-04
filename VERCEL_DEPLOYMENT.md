@@ -9,7 +9,7 @@ Traceback is a FastAPI app and Vercel can serve it as a Python Function. The Ver
 3. Deploy with `vercel --prod`, or trigger a production deployment from the Vercel dashboard.
 4. Open the deployment URL. The dashboard is `/`; API documentation is `/docs`.
 
-Vercel's serverless filesystem is not persistent. If `DATABASE_URL` is absent, Traceback uses `/tmp/traceback.db` as a temporary preview fallback. That data is local to a warm function instance and can disappear or differ between instances. Set `DATABASE_URL` before sharing or relying on the deployment. The app creates its tables on startup.
+Vercel's serverless filesystem is not persistent. If `DATABASE_URL` is absent, Traceback uses `/tmp/traceback.db` as a temporary preview fallback. That data is local to a warm function instance and can disappear or differ between instances. Set `DATABASE_URL` before sharing or relying on the deployment. The app applies the checked-in versioned SQL migrations on startup; `vercel.json` includes those migration files in the function bundle.
 
 Optional environment variables:
 
@@ -21,7 +21,7 @@ Optional environment variables:
 | `OPENAI_BASE_URL` | Optional OpenAI-compatible API base URL |
 | `OPENAI_MODEL` | Model name; defaults to `gpt-4o-mini` |
 
-Use a pooled PostgreSQL URL if your provider offers one. Keep secrets in Vercel Project Settings; never commit them. Local Docker Compose continues to use SQLite unless `DATABASE_URL` is set.
+Use a pooled PostgreSQL URL if your provider offers one. Keep secrets in Vercel Project Settings; never commit them. Local Docker Compose starts PostgreSQL by default. SQLite remains available for lightweight runs outside Compose when `DATABASE_URL` is unset.
 
 ## Notes
 

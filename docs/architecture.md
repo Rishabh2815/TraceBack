@@ -7,7 +7,7 @@ The demo accepts telemetry, detects a service-level anomaly, links relevant chan
 ## Components
 
 1. **Ingestion API:** validates bounded event batches and deployment records. IDs are caller-provided idempotency keys. Duplicate event submissions are acknowledged but not reinserted.
-2. **Event store:** SQLite with WAL, time and service indexes. SQLite is a development choice. At scale, partitioned PostgreSQL/ClickHouse or a managed observability backend is a better fit.
+2. **Event store:** PostgreSQL with time and service indexes in Docker Compose; SQLite with WAL remains available for single-process local runs. Schema changes are tracked in ordered SQL migrations. A production telemetry platform may later add partitioning or a separate analytical store.
 3. **Analysis worker:** currently invoked with FastAPI background tasks. Detection and report generation are separate functions so a durable queue can replace this execution mechanism.
 4. **Detector:** explainable event-count and error-rate thresholds with latency signals. A production system should use seasonality-aware baselines and alert deduplication.
 5. **Evidence resolver:** retrieves source records for evidence IDs. Report generation receives structured source data and may not invent evidence IDs.
@@ -40,7 +40,7 @@ Every event has a stable ID, UTC timestamp, service/environment, kind, severity,
 
 - **At-least-once delivery:** stable IDs plus uniqueness constraints make retries safe.
 - **Durable jobs:** replace in-process background work with a queue and an outbox transaction to avoid lost analysis after process restart.
-- **Horizontal scaling:** move SQLite to PostgreSQL and run API and workers independently. Use tenant-aware indexes and row-level authorization.
+- **Horizontal scaling:** PostgreSQL is now available for shared persistence. Run API replicas independently from workers after the durable queue is in place; add tenant-aware indexes and row-level authorization before serving multiple organizations.
 - **Hot/cold telemetry:** keep recent searchable events in a query-optimized store and age raw payloads into object storage with retention controls.
 - **Backpressure:** enforce ingestion quotas, queue depth alarms, bounded worker concurrency, and dead-letter handling.
 - **Model operations:** log prompt/model/index versions, latency, retries, token usage, and evaluation outcomes. Canary model changes and retain deterministic fallback.

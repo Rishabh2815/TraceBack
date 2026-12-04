@@ -1,10 +1,25 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-traceback}
+      POSTGRES_USER: ${POSTGRES_USER:-traceback}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-traceback-local}
+    volumes:
+      - traceback-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   traceback:
     build: .
     ports:
       - "8002:8000"
     environment:
-      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-traceback}:${POSTGRES_PASSWORD:-traceback-local}@postgres:5432/${POSTGRES_DB:-traceback}}
       DATABASE_PATH: /app/data/traceback.db
       INVESTIGATOR_MODE: ${INVESTIGATOR_MODE:-mock}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
@@ -14,9 +29,11 @@ services:
       DEMO_INVENTORY_URL: http://inventory:8080
       DEMO_PAYMENT_URL: http://payment:8080
     volumes:
-      - traceback-data:/app/data
       - ./reports:/app/reports
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
@@ -65,5 +82,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  traceback-data:
-
+  traceback-postgres:

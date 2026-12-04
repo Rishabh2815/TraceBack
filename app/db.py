@@ -4,11 +4,16 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from .config import DATABASE_PATH, DATABASE_URL
+
+from .config import DATABASE_PATH, DATABASE_URL, ROOT
+
+
+MIGRATIONS_DIR = ROOT / "migrations"
 
 
 class PostgresConnection:
     """Small adapter for the shared SQL used by SQLite and PostgreSQL."""
+
     def __init__(self, connection):
         self.connection = connection
 
@@ -41,7 +46,10 @@ def connect():
     if DATABASE_URL:
         import psycopg
         from psycopg.rows import dict_row
-        return PostgresConnection(psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10))
+
+        return PostgresConnection(
+            psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
+        )
     DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DATABASE_PATH, timeout=10)
     db.row_factory = sqlite3.Row
@@ -51,31 +59,37 @@ def connect():
 
 
 def init_db() -> None:
+    """Apply ordered, versioned SQL migrations once, safely across API replicas."""
+    migration_files = sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.sql"))
+    if not migration_files:
+        raise RuntimeError(f"No database migrations found in {MIGRATIONS_DIR}")
+
     with connect() as db:
-        db.executescript("""
-        CREATE TABLE IF NOT EXISTS events (
-          id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, service TEXT NOT NULL,
-          environment TEXT NOT NULL, kind TEXT NOT NULL, severity TEXT NOT NULL,
-          message TEXT NOT NULL, trace_id TEXT, attributes TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_events_time ON events(timestamp);
-        CREATE INDEX IF NOT EXISTS idx_events_service_time ON events(service, timestamp);
-        CREATE TABLE IF NOT EXISTS deployments (
-          id TEXT PRIMARY KEY, timestamp TEXT NOT NULL, service TEXT NOT NULL,
-          version TEXT NOT NULL, summary TEXT NOT NULL, environment TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_deploy_time ON deployments(timestamp);
-        CREATE TABLE IF NOT EXISTS incidents (
-          id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL,
-          severity TEXT NOT NULL, service TEXT NOT NULL, started_at TEXT NOT NULL,
-          detected_at TEXT NOT NULL, summary TEXT NOT NULL, report TEXT
-        );
-        CREATE TABLE IF NOT EXISTS evidence (
-          id TEXT PRIMARY KEY, incident_id TEXT NOT NULL, source_type TEXT NOT NULL,
-          source_id TEXT NOT NULL, relevance REAL NOT NULL, explanation TEXT NOT NULL,
-          FOREIGN KEY(incident_id) REFERENCES incidents(id) ON DELETE CASCADE
-        );
+        if DATABASE_URL:
+            # Prevent two API replicas from applying the same migration concurrently.
+            db.execute("SELECT pg_advisory_xact_lock(824391027)")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                applied_at TEXT NOT NULL
+            )
         """)
+        applied = {row["version"] for row in db.execute(
+            "SELECT version FROM schema_migrations"
+        ).fetchall()}
+
+        for migration in migration_files:
+            version = int(migration.name.split("_", 1)[0])
+            if version in applied:
+                continue
+            for statement in migration.read_text(encoding="utf-8").split(";"):
+                if statement.strip():
+                    db.execute(statement)
+            db.execute(
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (version, migration.name, datetime.now(timezone.utc).isoformat()),
+            )
 
 
 def iso(value: datetime) -> str:
