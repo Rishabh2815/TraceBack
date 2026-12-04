@@ -1,12 +1,17 @@
 import json
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from . import db
+from .config import DATABASE_URL
 from .models import Deployment, EventBatch, TelemetryEvent
 from .scenarios import run_scenario
 from .worker import process_incident, process_ingestion
+
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 @asynccontextmanager
@@ -17,17 +22,17 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Traceback Incident Investigator", version="1.0.0", lifespan=lifespan,
               description="Telemetry ingestion, incident detection, runbook retrieval, evidence-linked investigation.")
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.get("/", include_in_schema=False)
 def home():
-    return FileResponse("app/static/index.html")
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "storage": "sqlite"}
+    return {"status": "ok", "storage": "postgres" if DATABASE_URL else "sqlite"}
 
 
 @app.post("/events")
