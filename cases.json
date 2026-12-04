@@ -1,0 +1,4 @@
+[
+  {"case_id":"bad-deploy-v1","scenario":"bad-deploy","expected_service":"checkout","expected_cause":"recent deployment regression","expected_runbook":"Elevated 5xx errors after deployment","notes":"Seeded known-answer scenario. Temporal association must be presented as a hypothesis, not proof."},
+  {"case_id":"telemetry-gap-v1","scenario":"telemetry-gap","expected_service":"unknown","expected_cause":"insufficient evidence","expected_runbook":"Missing or delayed telemetry","notes":"Planned extension case for explicit abstention under incomplete telemetry."}
+]
