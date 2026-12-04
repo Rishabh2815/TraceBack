@@ -12,7 +12,7 @@ Traceback is a local-first AI/ML incident investigator. It ingests service event
 | `data/eval/` | Labeled cases for the incident evaluation |
 | `migrations/` | Versioned database and job queue schema migrations |
 | `scripts/` | Evaluation and live traffic benchmark commands |
-| `reports/` | Latest generated evaluation and benchmark results |
+| `reports/` | Latest generated evaluation, benchmark, and production-foundation validation results |
 | `docs/` | Architecture, evaluation, demo, and roadmap documentation |
 | Repository root | Docker Compose, container, Python, and Vercel configuration files kept where their tools expect them |
 
@@ -115,9 +115,11 @@ docker compose exec traceback python /app/scripts/benchmark_live.py --api http:/
 ```
 
 The benchmark measures synthetic local traffic on one Docker host with PostgreSQL; it does not establish production capacity.
+
+The latest run and queue checks are recorded in [the production-foundation validation report](reports/production_foundation_validation.md): 120/120 successful healthy checkouts, 81.62 requests/s, 120 correlated traces, 384 telemetry events, and a drained queue. The report also records the PostgreSQL restart, duplicate-delivery, retry, and labeled-evaluation checks.
 ## Deploying to Vercel
 
-See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for the Vercel setup, PostgreSQL configuration, and deployment steps.
+The Vercel function writes jobs to PostgreSQL; it does not run the long-lived worker. Deploy `python -m app.worker_runner` as a separate always-on service using the same `DATABASE_URL`. See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for setup details.
 
 
 ## Live multi-service incident demo

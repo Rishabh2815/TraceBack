@@ -1,6 +1,6 @@
 # Production foundation validation
 
-- **Branch:** `codex/postgres-migrations`
+- **Branch:** `production/postgres-foundation`
 - **Code commit:** `5604efe2050a875f9d0d945dc58271ec459508ca`
 - **Run date:** 2026-12-04 UTC
 - **Environment:** isolated Docker Compose project, PostgreSQL 16, one local host, synthetic data
