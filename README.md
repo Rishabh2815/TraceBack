@@ -2,6 +2,19 @@
 
 Traceback is a local-first AI/ML incident investigator. It ingests service events, detects error and latency spikes, correlates them with deployments, retrieves runbook guidance, and produces an evidence-linked incident report. The demo runs in deterministic mode and requires no API key.
 
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `app/` | Traceback API, incident analysis, persistence, and dashboard assets |
+| `services/` | Demo inventory and payment services used by the live checkout topology |
+| `data/runbooks/` | Operational guidance retrieved during investigations |
+| `data/eval/` | Labeled cases for the incident evaluation |
+| `scripts/` | Evaluation and live traffic benchmark commands |
+| `reports/` | Latest generated evaluation and benchmark results |
+| `docs/` | Architecture, evaluation, demo, and roadmap documentation |
+| Repository root | Docker Compose, container, Python, and Vercel configuration files kept where their tools expect them |
+
 ## Start
 
 Requirements: Docker Desktop with Compose.
