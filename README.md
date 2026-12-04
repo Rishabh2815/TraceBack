@@ -10,6 +10,7 @@ Traceback is a local-first AI/ML incident investigator. It ingests service event
 | `services/` | Demo inventory and payment services used by the live checkout topology |
 | `data/runbooks/` | Operational guidance retrieved during investigations |
 | `data/eval/` | Labeled cases for the incident evaluation |
+| `migrations/` | Versioned database schema migrations |
 | `scripts/` | Evaluation and live traffic benchmark commands |
 | `reports/` | Latest generated evaluation and benchmark results |
 | `docs/` | Architecture, evaluation, demo, and roadmap documentation |
@@ -38,7 +39,7 @@ uvicorn app.main:app --reload
 ## What is implemented
 
 - Event and deployment ingestion with stable IDs and duplicate-safe writes.
-- SQLite persistence for a portable demo; the schema is isolated so it can be moved to PostgreSQL.
+- PostgreSQL persistence in Docker Compose, with SQLite available for lightweight local runs; schema changes are applied through versioned SQL migrations.
 - A background task pipeline for detection and report generation.
 - Rolling baseline detection, deploy correlation, and evidence selection.
 - Keyword runbook retrieval with a lightweight local TF-IDF style ranker; no embedding service required.
@@ -49,7 +50,7 @@ uvicorn app.main:app --reload
 ## Architecture
 
 ```text
-scenario generator -> POST /events and /deployments -> FastAPI -> SQLite
+scenario generator -> POST /events and /deployments -> FastAPI -> PostgreSQL (SQLite fallback)
                                                        |
                                                        +-> detection worker
                                                             -> anomaly windows
@@ -59,13 +60,14 @@ scenario generator -> POST /events and /deployments -> FastAPI -> SQLite
                                                             -> dashboard/API
 ```
 
-The API acknowledges ingestion before analysis. The demo uses an in-process worker to keep setup simple; `worker.py` contains the job boundary for moving to Redis/Celery or a managed queue. SQLite is suitable for the single-user demo, not a multi-replica deployment.
+The API acknowledges ingestion before analysis. Analysis still runs through FastAPI background tasks; durable job processing and independent workers are the next reliability milestone. SQLite remains available for lightweight single-process runs.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DATABASE_PATH` | `./data/traceback.db` | SQLite database path |
+| `DATABASE_URL` | Compose PostgreSQL | PostgreSQL connection string; set this for hosted deployments |
+| `DATABASE_PATH` | `./data/traceback.db` | SQLite database path when `DATABASE_URL` is unset |
 | `INVESTIGATOR_MODE` | `mock` | `mock` or `openai` |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint |
 | `OPENAI_API_KEY` | unset | API key for optional model mode |
