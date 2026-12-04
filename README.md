@@ -10,13 +10,13 @@ Requirements: Docker Desktop with Compose.
 docker compose up --build
 ```
 
-Open [http://localhost:8000](http://localhost:8000). Click **Run bad deploy scenario** to generate telemetry, detect the incident, and inspect its evidence and report. The API docs are at `/docs`.
+Open [http://localhost:8002](http://localhost:8002). Click **Run bad deploy scenario** to generate telemetry, detect the incident, and inspect its evidence and report. The API docs are at `/docs`. Port 8002 avoids conflicts with the existing local Traceback app on port 8000.
 
 To run without Docker:
 
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate
+# Windows: .venv\\Scripts\\activate
 source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
@@ -32,21 +32,19 @@ uvicorn app.main:app --reload
 - Deterministic investigator with an optional OpenAI-compatible API mode.
 - Incident dashboard, timeline, evidence links, confidence labels, and counter-checks.
 - Seeded fault scenario and a small labeled evaluation set.
+- Live gateway, inventory, and payment services with correlated trace IDs and request-scoped fault injection.
 
 ## Architecture
 
 ```text
-scenario generator -> POST /events and /deployments -> FastAPI -> SQLite
-                                                       |
-                                                       +-> detection worker
-                                                            -> anomaly windows
-                                                            -> deploy correlation
-                                                            -> runbook retrieval
-                                                            -> investigation report
-                                                            -> dashboard/API
+browser -> gateway:8001 -> inventory:8080
+                      \-> payment:8080
+services -> POST /events -> FastAPI -> SQLite -> detection/investigation -> dashboard
 ```
 
 The API acknowledges ingestion before analysis. The demo uses an in-process worker to keep setup simple; `worker.py` contains the job boundary for moving to Redis/Celery or a managed queue. SQLite is suitable for the single-user demo, not a multi-replica deployment.
+
+See [docs/live-multiservice-demo.md](docs/live-multiservice-demo.md) for live traffic and fault injection commands.
 
 ## Configuration
 
@@ -85,4 +83,3 @@ It triggers the known-answer scenario and checks service detection, diagnosis wo
 ## Deploying to Vercel
 
 See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for the Vercel setup, PostgreSQL configuration, and deployment steps.
-
