@@ -1,8 +1,8 @@
 {
   "benchmark": "Traceback live synthetic checkout traffic",
-  "started_at_utc": "2026-12-04T19:31:40.746223+00:00",
-  "completed_at_utc": "2026-12-04T19:31:45.298880+00:00",
-  "environment": "local Docker Compose; synthetic data; one host; SQLite",
+  "started_at_utc": "2026-12-04T20:12:10.529387+00:00",
+  "completed_at_utc": "2026-12-04T20:12:19.623797+00:00",
+  "environment": "local Docker Compose; synthetic data; one host; PostgreSQL",
   "profile": {
     "healthy_requests": 120,
     "concurrency": 10,
@@ -12,13 +12,13 @@
   "healthy_traffic": {
     "successes": 120,
     "failures": 0,
-    "requests_per_second": 114.89,
+    "requests_per_second": 81.62,
     "latency_ms": {
-      "min": 32.17,
-      "p50": 82.48,
-      "p95": 117.55,
-      "p99": 125.03,
-      "max": 127.73
+      "min": 58.58,
+      "p50": 117.35,
+      "p95": 171.07,
+      "p99": 205.8,
+      "max": 217.19
     },
     "correlated_trace_ids": 120
   },
@@ -26,7 +26,7 @@
     "slow_payment": {
       "requests": 4,
       "expected_delay_observed": 4,
-      "latency_ms_p50": 1221.67
+      "latency_ms_p50": 1253.59
     },
     "payment_errors": {
       "requests": 4,
@@ -37,6 +37,12 @@
   "telemetry": {
     "expected_minimum_events": 384,
     "observed_event_delta": 384,
+    "analysis_jobs": {
+      "queued": 0,
+      "processing": 0,
+      "retry": 0,
+      "failed": 0
+    },
     "events_per_checkout_observed": 3.0,
     "services_healthy_after_run": {
       "gateway": "healthy",
@@ -58,9 +64,12 @@
     "latency_faults_completed_with_expected_delay": true,
     "payment_errors_surfaced_as_gateway_502": true,
     "telemetry_ingested_for_each_service_call": true,
+    "analysis_queue_drained": true,
+    "no_new_jobs_dead_lettered": true,
     "all_demo_services_healthy_after_run": true,
     "incidents_available_after_traffic": true
   },
   "pass": true,
-  "resume_safe_summary": "Load-tested a local three-service checkout demo with 120/120 successful healthy requests at 10 concurrent workers (114.89 req/s; p95 118 ms); validated 120/120 correlated traces, 4/4 injected payment failures surfacing as gateway 502s, and 384 ingested telemetry events. Synthetic local benchmark; not a production capacity or customer-impact claim."
+  "resume_safe_summary": "Load-tested a local three-service checkout demo with 120/120 successful healthy requests at 10 concurrent workers (81.62 req/s; p95 171 ms); validated 120/120 correlated traces, 4/4 injected payment failures surfacing as gateway 502s, and 384 ingested telemetry events. Synthetic local benchmark; not a production capacity or customer-impact claim."
 }
+

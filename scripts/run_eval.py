@@ -19,6 +19,8 @@ def request(path: str, method: str = "GET"):
 def main() -> int:
     cases = json.loads((ROOT / "data/eval/cases.json").read_text(encoding="utf-8"))
     case = next(c for c in cases if c["scenario"] == "bad-deploy")
+    incidents_before = request("/incidents")
+    incident_ids_before = {incident["id"] for incident in incidents_before}
     result = request("/demo/scenarios/bad-deploy/trigger", "POST")
     job_id = result.get("analysis_job_id")
     if job_id:
@@ -40,7 +42,7 @@ def main() -> int:
         candidates = [i for i in request("/incidents") if i.get("service") == case["expected_service"]]
         if candidates:
             incident_ids = [candidates[0]["id"]]
-            reused_existing = True
+            reused_existing = candidates[0]["id"] in incident_ids_before
     incidents = [request(f"/incidents/{incident_id}") for incident_id in incident_ids]
     chosen = next((i for i in incidents if i["service"] == case["expected_service"]), None)
     if not chosen:
@@ -81,3 +83,4 @@ if __name__ == "__main__":
     except (urllib.error.URLError, TimeoutError, RuntimeError) as exc:
         print(f"Could not reach Traceback API at {BASE}: {exc}", file=sys.stderr)
         raise SystemExit(2)
+
