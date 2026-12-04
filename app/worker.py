@@ -1,13 +1,20 @@
-"""Background orchestration boundary; replace with a durable queue for multi-instance deployments."""
+"""Incident analysis operations executed by the durable queue worker."""
+from . import db
 from .detector import detect_recent
 from .investigator import investigate
 
 
 def process_ingestion() -> list[str]:
-    incident_ids = detect_recent()
-    for incident_id in incident_ids:
+    # Retry investigations left incomplete by a worker crash after detection.
+    incident_ids = set(detect_recent())
+    incident_ids.update(
+        row["id"] for row in db.rows(
+            "SELECT id FROM incidents WHERE report IS NULL OR report=''"
+        )
+    )
+    for incident_id in sorted(incident_ids):
         investigate(incident_id)
-    return incident_ids
+    return sorted(incident_ids)
 
 
 def process_incident(incident_id: str) -> dict:

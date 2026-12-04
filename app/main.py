@@ -3,52 +3,18 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
-from threading import Lock
 from time import perf_counter
-import time
 from urllib.request import urlopen
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from . import db
 from .config import DATABASE_URL
 from .models import Deployment, EventBatch, TelemetryEvent
 from .scenarios import run_scenario
-from .worker import process_incident, process_ingestion
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-_ingestion_state_lock = Lock()
-_ingestion_running = False
-_ingestion_pending = False
-
-
-def process_ingestion_coalesced() -> None:
-    """Coalesce concurrent event writes into a bounded number of analysis passes."""
-    global _ingestion_running, _ingestion_pending
-    with _ingestion_state_lock:
-        _ingestion_pending = True
-        if _ingestion_running:
-            return
-        _ingestion_running = True
-    try:
-        while True:
-            # Let a short burst of requests join this pass before scanning the window.
-            time.sleep(0.1)
-            with _ingestion_state_lock:
-                _ingestion_pending = False
-            process_ingestion()
-            with _ingestion_state_lock:
-                if _ingestion_pending:
-                    continue
-                _ingestion_running = False
-                return
-    except Exception:
-        with _ingestion_state_lock:
-            _ingestion_running = False
-        raise
-
-
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
@@ -67,7 +33,7 @@ def home():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "storage": "postgres" if DATABASE_URL else "sqlite"}
+    return {"status": "ok", "storage": "postgres" if DATABASE_URL else "sqlite", "jobs": db.queue_stats()}
 
 
 @app.get("/ops/overview")
@@ -107,22 +73,29 @@ def ops_overview():
         "latest_event_at": latest[0]["timestamp"] if latest else None,
         "open_incidents": open_count,
         "services": service_status,
+        "jobs": db.queue_stats(),
     }
 
 
-@app.post("/events")
-def ingest_events(payload: TelemetryEvent | EventBatch, background: BackgroundTasks):
+@app.post("/events", status_code=status.HTTP_202_ACCEPTED)
+def ingest_events(payload: TelemetryEvent | EventBatch):
     events = payload.events if isinstance(payload, EventBatch) else [payload]
-    inserted = sum(db.insert_event(e.model_dump(mode="json")) for e in events)
-    background.add_task(process_ingestion_coalesced)
-    return {"received": len(events), "inserted": inserted, "duplicates": len(events) - inserted, "analysis": "queued"}
+    inserted, job_id = db.insert_events_and_enqueue(
+        [event.model_dump(mode="json") for event in events]
+    )
+    return {
+        "received": len(events),
+        "inserted": inserted,
+        "duplicates": len(events) - inserted,
+        "analysis": "queued" if job_id else "not_needed",
+        "analysis_job_id": job_id,
+    }
 
 
-@app.post("/deployments")
-def ingest_deployment(payload: Deployment, background: BackgroundTasks):
-    inserted = db.insert_deployment(payload.model_dump(mode="json"))
-    background.add_task(process_ingestion_coalesced)
-    return {"inserted": inserted, "id": payload.id}
+@app.post("/deployments", status_code=status.HTTP_202_ACCEPTED)
+def ingest_deployment(payload: Deployment):
+    inserted, job_id = db.insert_deployment_and_enqueue(payload.model_dump(mode="json"))
+    return {"inserted": inserted, "id": payload.id, "analysis_job_id": job_id}
 
 
 @app.get("/incidents")
@@ -146,15 +119,23 @@ def get_incident(incident_id: str):
     return incident
 
 
-@app.post("/incidents/{incident_id}/investigate")
-def reinvestigate(incident_id: str, background: BackgroundTasks):
+@app.post("/incidents/{incident_id}/investigate", status_code=status.HTTP_202_ACCEPTED)
+def reinvestigate(incident_id: str):
     if not db.rows("SELECT id FROM incidents WHERE id=?", (incident_id,)):
         raise HTTPException(404, "Incident not found")
-    background.add_task(process_incident, incident_id)
-    return {"incident_id": incident_id, "status": "queued"}
+    job_id = db.enqueue_job("investigate_incident", {"incident_id": incident_id})
+    return {"incident_id": incident_id, "status": "queued", "job_id": job_id}
 
 
-@app.post("/demo/scenarios/{scenario_id}/trigger")
+@app.get("/ops/jobs/{job_id}")
+def get_job_status(job_id: str):
+    job = db.get_job(job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return job
+
+
+@app.post("/demo/scenarios/{scenario_id}/trigger", status_code=status.HTTP_202_ACCEPTED)
 def trigger_scenario(scenario_id: str):
     try:
         return run_scenario(scenario_id)
