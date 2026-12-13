@@ -21,7 +21,8 @@
       </a>
       <div class="workspace-switcher"><span class="workspace-avatar">AC</span><span class="workspace-copy"><b>Acme Cloud</b><small>Production workspace</small></span><span class="switcher-chevron">⌄</span></div>
       <div class="nav-section-label">OBSERVE</div>
-      <nav class="nav-list">
+      <button class="mobile-nav-toggle" id="mobile-nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">☰ <span>Menu</span></button>
+      <nav class="nav-list" id="primary-nav">
         <a class="nav-link active" href="#incidents" aria-current="page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 18 17H2L10 2.5Zm0 4.2v4.7m0 2.5h.01"/></svg><span>Incidents</span><span class="nav-count" id="nav-count">0</span></a>
         <a class="nav-link" href="#architecture"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2.5" width="6" height="5" rx="1"/><rect x="2" y="12.5" width="6" height="5" rx="1"/><rect x="12" y="12.5" width="6" height="5" rx="1"/><path d="M10 7.5v2H5v3m5-3h5v3"/></svg><span>Service map</span></a>
         <a class="nav-link" href="#signals"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h3l2-5 4 10 2-5h5"/></svg><span>Signals</span></a>
@@ -47,6 +48,11 @@
         <article class="metric-card"><div class="metric-top"><span>Events ingested</span><span class="metric-icon icon-blue"><svg viewBox="0 0 20 20"><path d="M2 10h3l2-5 4 10 2-5h5"/></svg></span></div><div class="metric-value" id="metric-events">—</div><div class="metric-foot"><span>Last 60 minutes</span><span class="storage-label" id="storage-label">— storage</span></div></article>
       </section>
 
+      <section class="activity-panel panel" aria-labelledby="activity-title">
+        <div class="panel-heading activity-heading"><div><div class="section-kicker">TELEMETRY</div><h2 id="activity-title">Event activity</h2><p>Five-minute event volume and errors over the last hour</p></div><span class="activity-legend"><i class="activity-legend-total"></i>Events <i class="activity-legend-errors"></i>Errors</span></div>
+        <div class="activity-chart-wrap"><div class="activity-chart" id="activity-chart" role="img" aria-label="Waiting for telemetry activity data"></div></div>
+      </section>
+
       <section class="service-overview" id="signals" aria-labelledby="service-overview-title">
         <div class="service-overview-title"><span class="section-kicker" id="service-overview-title">SERVICE HEALTH</span><span class="last-signal" id="last-signal">Waiting for first signal</span></div>
         <div class="service-health-list" id="service-health-list" aria-live="polite"><div class="service-health-placeholder">Checking service dependencies…</div></div>
@@ -55,7 +61,7 @@
       <section class="incident-workspace" id="incidents" aria-label="Incident queue and investigation">
         <div class="incident-queue panel">
           <div class="panel-heading queue-heading"><div><div class="section-title-row"><h2>Incident queue</h2><span class="queue-total" id="queue-total">0</span></div><p>Alerts detected from correlated service signals</p></div><button class="subtle-icon" id="queue-options" aria-label="Incident queue options">···</button></div>
-          <div class="queue-controls"><label class="search-box"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.7"/><path d="m13 13 4 4"/></svg><input id="search-input" type="search" placeholder="Search incidents" autocomplete="off" aria-label="Search incidents"><kbd>/</kbd></label><div class="filter-tabs" role="group" aria-label="Filter incidents"><button class="filter-tab active" data-filter="all" aria-pressed="true">All</button><button class="filter-tab" data-filter="open" aria-pressed="false">Open</button><button class="filter-tab" data-filter="critical" aria-pressed="false">Critical</button></div></div>
+          <div class="queue-controls"><label class="search-box"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.7"/><path d="m13 13 4 4"/></svg><input id="search-input" type="search" placeholder="Search incidents" autocomplete="off" aria-label="Search incidents"><kbd>/</kbd></label><div class="filter-tabs" role="group" aria-label="Filter incidents"><button class="filter-tab active" data-filter="all" aria-pressed="true">All</button><button class="filter-tab" data-filter="open" aria-pressed="false">Open</button><button class="filter-tab" data-filter="critical" aria-pressed="false">Critical</button><button class="filter-tab" data-filter="resolved" aria-pressed="false">Resolved</button></div></div>
           <div class="queue-columns"><span>INCIDENT</span><span>SEVERITY</span><span>AGE</span></div>
           <div id="incident-list" class="incident-list" aria-live="polite"><div class="loading-state"><span class="spinner"></span>Loading incidents</div></div>
           <div class="queue-footer"><span><i class="footer-pulse"></i> Auto-refreshing every 15s</span><span id="queue-page">—</span></div>

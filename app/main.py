@@ -45,6 +45,27 @@ def ops_overview():
     cutoff = (now - timedelta(hours=1)).isoformat()
     event_count = db.rows("SELECT COUNT(*) AS total FROM events WHERE timestamp>=?", (cutoff,))[0]["total"]
     latest = db.rows("SELECT timestamp FROM events ORDER BY timestamp DESC LIMIT 1")
+    bucket_end = now.replace(minute=(now.minute // 5) * 5, second=0, microsecond=0)
+    bucket_start = bucket_end - timedelta(minutes=60)
+    activity_select = []
+    activity_params = []
+    for index in range(12):
+        start = bucket_start + timedelta(minutes=index * 5)
+        end = start + timedelta(minutes=5)
+        activity_select.extend((
+            f"SUM(CASE WHEN timestamp>=? AND timestamp<? THEN 1 ELSE 0 END) AS total_{index}",
+            f"SUM(CASE WHEN timestamp>=? AND timestamp<? AND severity IN ('error','critical') THEN 1 ELSE 0 END) AS errors_{index}",
+        ))
+        activity_params.extend((start.isoformat(), end.isoformat(), start.isoformat(), end.isoformat()))
+    activity_row = db.rows(
+        f"SELECT {', '.join(activity_select)} FROM events WHERE timestamp>=? AND timestamp<?",
+        (*activity_params, bucket_start.isoformat(), bucket_end.isoformat()),
+    )[0]
+    activity = [{
+        "start": (bucket_start + timedelta(minutes=index * 5)).isoformat(),
+        "total": activity_row[f"total_{index}"] or 0,
+        "errors": activity_row[f"errors_{index}"] or 0,
+    } for index in range(12)]
     open_count = db.rows("SELECT COUNT(*) AS total FROM incidents WHERE status NOT IN ('resolved','closed')")[0]["total"]
     configured = [
         ("gateway", os.getenv("DEMO_GATEWAY_URL", "")),
@@ -70,6 +91,7 @@ def ops_overview():
         "generated_at": now.isoformat(),
         "storage": "postgres" if DATABASE_URL else "sqlite",
         "events_last_hour": event_count,
+        "activity": activity,
         "latest_event_at": latest[0]["timestamp"] if latest else None,
         "open_incidents": open_count,
         "services": service_status,
@@ -118,6 +140,16 @@ def get_incident(incident_id: str):
                                    (incident["service"], incident["started_at"]))
     return incident
 
+
+@app.post("/incidents/{incident_id}/status")
+def update_incident_status(incident_id: str, payload: dict[str, str]):
+    new_status = payload.get("status", "").strip().lower()
+    if new_status not in {"open", "resolved"}:
+        raise HTTPException(422, "Status must be 'open' or 'resolved'")
+    if not db.rows("SELECT id FROM incidents WHERE id=?", (incident_id,)):
+        raise HTTPException(404, "Incident not found")
+    db.execute("UPDATE incidents SET status=? WHERE id=?", (new_status, incident_id))
+    return {"incident_id": incident_id, "status": new_status}
 
 @app.post("/incidents/{incident_id}/investigate", status_code=status.HTTP_202_ACCEPTED)
 def reinvestigate(incident_id: str):

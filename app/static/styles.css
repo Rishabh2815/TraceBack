@@ -503,6 +503,92 @@ h1 {
   font:8px var(--mono);
   text-transform:uppercase
 }
+.activity-panel {
+  margin-top:12px
+}
+.activity-heading {
+  align-items:center
+}
+.activity-heading h2 {
+  margin-top:4px;
+  font-size:12px
+}
+.activity-legend {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  color:#83909e;
+  font-size:9px
+}
+.activity-legend i {
+  width:8px;
+  height:8px;
+  border-radius:2px;
+  background:#8ca7d8
+}
+.activity-legend .activity-legend-errors {
+  margin-left:7px;
+  background:#d47770
+}
+.activity-chart-wrap {
+  padding:12px 15px 8px
+}
+.activity-chart {
+  position:relative;
+  height:102px;
+  display:grid;
+  grid-template-columns:repeat(12,minmax(0,1fr));
+  gap:8px;
+  align-items:end;
+  border-bottom:1px solid #e9edf1;
+  background:repeating-linear-gradient(to bottom,transparent 0,transparent 24px,#f0f3f6 25px,#f0f3f6 26px)
+}
+.activity-column {
+  position:relative;
+  height:100%;
+  display:flex;
+  align-items:end;
+  justify-content:center
+}
+.activity-bar-stack {
+  position:relative;
+  width:min(100%,28px);
+  height:calc(100% - 18px);
+  display:flex;
+  align-items:end;
+  overflow:hidden;
+  border-radius:3px 3px 0 0
+}
+.activity-bar-total,.activity-bar-errors {
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:0;
+  border-radius:3px 3px 0 0
+}
+.activity-bar-total {
+  background:#9bb3df
+}
+.activity-bar-errors {
+  background:#d47770
+}
+.activity-tick {
+  position:absolute;
+  bottom:1px;
+  color:#9aa5af;
+  font:8px var(--mono);
+  white-space:nowrap
+}
+.activity-empty {
+  grid-column:1/-1;
+  align-self:center;
+  color:#98a3ae;
+  font-size:10px;
+  text-align:center
+}
+.mobile-nav-toggle {
+  display:none
+}
 .service-overview {
   margin-top:11px;
   padding:10px 14px 11px
@@ -916,6 +1002,29 @@ h1 {
   background:#f5f8fc;
   color:#375a92;
   border-color:#e0e8f3
+}
+.status-button {
+  min-height:27px;
+  padding:0 9px;
+  border:1px solid #d8e7df;
+  border-radius:5px;
+  background:#f1faf5;
+  color:#28714f;
+  font-size:9px;
+  font-weight:600;
+  cursor:pointer
+}
+.status-button:hover {
+  background:#e7f5ed
+}
+.status-button.reopen-button {
+  border-color:#dce5ef;
+  background:#f5f8fc;
+  color:#375a92
+}
+.status-button:disabled {
+  opacity:.55;
+  cursor:wait
 }
 .detail-head {
   padding:14px 17px 13px;
