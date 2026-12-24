@@ -1,22 +1,48 @@
 import json
 import os
+import hmac
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import perf_counter
 from urllib.request import urlopen
-from fastapi import FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from . import db
-from .config import DATABASE_URL
+from .config import DATABASE_URL, RBAC_BOOTSTRAP_REQUIRED, RBAC_ENABLED, RBAC_KEYS
 from .models import Deployment, EventBatch, TelemetryEvent
 from .scenarios import run_scenario
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+ROLE_LEVEL = {"viewer": 1, "operator": 2, "admin": 3}
+
+
+def authenticate(authorization: str | None = Header(default=None)) -> dict[str, str]:
+    if not RBAC_ENABLED:
+        if RBAC_BOOTSTRAP_REQUIRED:
+            raise HTTPException(503, "RBAC is required; configure role API keys before serving requests")
+        return {"role": "admin", "source": "disabled"}
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(401, "Bearer API key required", headers={"WWW-Authenticate": "Bearer"})
+    for role, configured in RBAC_KEYS["api"].items():
+        if len(configured) >= 32 and hmac.compare_digest(token.encode(), configured.encode()):
+            return {"role": role, "source": "api"}
+    raise HTTPException(401, "Invalid API key", headers={"WWW-Authenticate": "Bearer"})
+
+
+def require_role(minimum: str):
+    def dependency(principal: dict[str, str] = Depends(authenticate)) -> dict[str, str]:
+        if ROLE_LEVEL[principal["role"]] < ROLE_LEVEL[minimum]:
+            raise HTTPException(403, f"{minimum.title()} role or higher required")
+        return principal
+    return dependency
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if RBAC_ENABLED and RBAC_BOOTSTRAP_REQUIRED and not any(len(key) >= 32 for key in RBAC_KEYS["api"].values()):
+        raise RuntimeError("RBAC_BOOTSTRAP_REQUIRED is enabled, but no role API key of at least 32 characters is configured")
     db.init_db()
     yield
 
@@ -31,12 +57,16 @@ def home():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/auth/me")
+def auth_me(principal: dict[str, str] = Depends(authenticate)):
+    return {"role": principal["role"]}
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "storage": "postgres" if DATABASE_URL else "sqlite", "jobs": db.queue_stats()}
+    return {"status": "ok"}
 
-
-@app.get("/ops/overview")
+@app.get("/ops/overview", dependencies=[Depends(require_role("viewer"))])
 def ops_overview():
     """Compact live data for the operations dashboard."""
     from datetime import datetime, timedelta, timezone
@@ -99,7 +129,7 @@ def ops_overview():
     }
 
 
-@app.post("/events", status_code=status.HTTP_202_ACCEPTED)
+@app.post("/events", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_role("operator"))])
 def ingest_events(payload: TelemetryEvent | EventBatch):
     events = payload.events if isinstance(payload, EventBatch) else [payload]
     inserted, job_id = db.insert_events_and_enqueue(
@@ -114,13 +144,13 @@ def ingest_events(payload: TelemetryEvent | EventBatch):
     }
 
 
-@app.post("/deployments", status_code=status.HTTP_202_ACCEPTED)
+@app.post("/deployments", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_role("operator"))])
 def ingest_deployment(payload: Deployment):
     inserted, job_id = db.insert_deployment_and_enqueue(payload.model_dump(mode="json"))
     return {"inserted": inserted, "id": payload.id, "analysis_job_id": job_id}
 
 
-@app.get("/incidents")
+@app.get("/incidents", dependencies=[Depends(require_role("viewer"))])
 def list_incidents():
     incidents = db.rows("SELECT * FROM incidents ORDER BY detected_at DESC LIMIT 100")
     for incident in incidents:
@@ -128,7 +158,7 @@ def list_incidents():
     return incidents
 
 
-@app.get("/incidents/{incident_id}")
+@app.get("/incidents/{incident_id}", dependencies=[Depends(require_role("viewer"))])
 def get_incident(incident_id: str):
     inc = db.rows("SELECT * FROM incidents WHERE id=?", (incident_id,))
     if not inc:
@@ -141,7 +171,7 @@ def get_incident(incident_id: str):
     return incident
 
 
-@app.post("/incidents/{incident_id}/status")
+@app.post("/incidents/{incident_id}/status", dependencies=[Depends(require_role("operator"))])
 def update_incident_status(incident_id: str, payload: dict[str, str]):
     new_status = payload.get("status", "").strip().lower()
     if new_status not in {"open", "resolved"}:
@@ -151,7 +181,7 @@ def update_incident_status(incident_id: str, payload: dict[str, str]):
     db.execute("UPDATE incidents SET status=? WHERE id=?", (new_status, incident_id))
     return {"incident_id": incident_id, "status": new_status}
 
-@app.post("/incidents/{incident_id}/investigate", status_code=status.HTTP_202_ACCEPTED)
+@app.post("/incidents/{incident_id}/investigate", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_role("operator"))])
 def reinvestigate(incident_id: str):
     if not db.rows("SELECT id FROM incidents WHERE id=?", (incident_id,)):
         raise HTTPException(404, "Incident not found")
@@ -159,7 +189,7 @@ def reinvestigate(incident_id: str):
     return {"incident_id": incident_id, "status": "queued", "job_id": job_id}
 
 
-@app.get("/ops/jobs/{job_id}")
+@app.get("/ops/jobs/{job_id}", dependencies=[Depends(require_role("operator"))])
 def get_job_status(job_id: str):
     job = db.get_job(job_id)
     if not job:
@@ -167,7 +197,7 @@ def get_job_status(job_id: str):
     return job
 
 
-@app.post("/demo/scenarios/{scenario_id}/trigger", status_code=status.HTTP_202_ACCEPTED)
+@app.post("/demo/scenarios/{scenario_id}/trigger", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_role("admin"))])
 def trigger_scenario(scenario_id: str):
     try:
         return run_scenario(scenario_id)

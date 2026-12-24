@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlparse
 SERVICE = os.getenv("SERVICE_NAME", "gateway")
 PORT = int(os.getenv("PORT", "8080"))
 TRACEBACK_URL = os.getenv("TRACEBACK_URL", "http://traceback:8000")
+TRACEBACK_API_KEY = os.getenv("TRACEBACK_API_KEY", "")
 INVENTORY_URL = os.getenv("INVENTORY_URL", "http://inventory:8080")
 PAYMENT_URL = os.getenv("PAYMENT_URL", "http://payment:8080")
 
@@ -31,7 +32,7 @@ def send_event(trace_id: str, kind: str, severity: str, message: str, attributes
     request = urllib.request.Request(
         f"{TRACEBACK_URL}/events",
         data=json.dumps(payload).encode(),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {TRACEBACK_API_KEY}"},
         method="POST",
     )
     try:
