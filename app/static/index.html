@@ -3,80 +3,83 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f6f8">
-  <meta name="description" content="Traceback incident operations console">
-  <title>Traceback — Incident Operations</title>
+  <meta name="theme-color" content="#06131b">
+  <meta name="description" content="Traceback live incident monitoring dashboard">
+  <title>Traceback — Live Operations</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to incident console</a>
-  <div class="app-shell">
-    <aside class="sidebar" aria-label="Primary navigation">
-      <a class="brand" href="#top" aria-label="Traceback home">
-        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14v4H9v3h8v4H9v3H5V5Zm10 7 4 2-4 2v-4Z"/></svg></span>
-        <span class="brand-name">traceback<span class="brand-period">.</span></span>
-      </a>
-      <div class="workspace-switcher"><span class="workspace-avatar">AC</span><span class="workspace-copy"><b>Acme Cloud</b><small>Production workspace</small></span><span class="switcher-chevron">⌄</span></div>
-      <div class="nav-section-label">OBSERVE</div>
-      <button class="mobile-nav-toggle" id="mobile-nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">☰ <span>Menu</span></button>
-      <nav class="nav-list" id="primary-nav">
-        <a class="nav-link active" href="#incidents" aria-current="page"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 18 17H2L10 2.5Zm0 4.2v4.7m0 2.5h.01"/></svg><span>Incidents</span><span class="nav-count" id="nav-count">0</span></a>
-        <a class="nav-link" href="#architecture"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2.5" width="6" height="5" rx="1"/><rect x="2" y="12.5" width="6" height="5" rx="1"/><rect x="12" y="12.5" width="6" height="5" rx="1"/><path d="M10 7.5v2H5v3m5-3h5v3"/></svg><span>Service map</span></a>
-        <a class="nav-link" href="#signals"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h3l2-5 4 10 2-5h5"/></svg><span>Signals</span></a>
-      </nav>
-      <div class="sidebar-bottom">
-        <div class="sidebar-status"><span class="status-pulse" id="sidebar-pulse"></span><span><b id="health-text">Connecting to API</b><small>Telemetry pipeline</small></span></div>
-        <div class="sidebar-user"><span class="user-avatar">RK</span><span><b>Rishabh Kumar</b><small>Platform engineer</small></span><button class="more-button" aria-label="Account menu">···</button></div>
+  <a class="skip-link" href="#dashboard">Skip to dashboard</a>
+  <main class="dashboard" id="dashboard">
+    <header class="dashboard-header">
+      <a class="brand" href="#dashboard" aria-label="Traceback dashboard home"><span class="brand-mark">T<span>.</span></span><span>TRACEBACK <small>INCIDENT MONITOR</small></span></a>
+      <div class="header-center"><span class="live-dot"></span><span id="health-text">CONNECTING TO PIPELINE</span><span class="header-divider">/</span><span>DEMO ENVIRONMENT</span></div>
+      <div class="header-actions"><span class="updated-label">UPDATED <b id="updated-at">—</b></span><button class="icon-button" id="refresh" title="Refresh dashboard" aria-label="Refresh dashboard"><svg viewBox="0 0 20 20"><path d="M16.5 8A6.7 6.7 0 0 0 4.9 5.7L3.5 7M3.5 7V3.5M3.5 7H7m-3.5 5a6.7 6.7 0 0 0 11.6 2.3l1.4-1.3m0 0v3.5m0-3.5H13"/></svg></button><button id="trigger" class="button-primary"><span class="plus">+</span><span>Run incident drill</span></button></div>
+    </header>
+
+    <section class="dashboard-grid" aria-label="Live incident operations dashboard">
+      <div class="left-column">
+        <section class="panel trend-panel" aria-labelledby="trend-title">
+          <div class="panel-heading"><div><div class="panel-eyebrow">TELEMETRY · LIVE WINDOW</div><h2 id="trend-title">Event volume trend</h2></div><span class="panel-unit">5 MIN BUCKETS</span></div>
+          <div id="activity-chart" class="chart-host trend-chart" role="img" aria-label="Telemetry trend"></div>
+        </section>
+        <section class="panel severity-panel" aria-labelledby="severity-title">
+          <div class="panel-heading"><div><div class="panel-eyebrow">SIGNAL BREAKDOWN</div><h2 id="severity-title">Events by severity</h2></div><span class="panel-unit">LAST 60 MIN</span></div>
+          <div id="severity-chart" class="chart-host severity-chart" role="img" aria-label="Event severity chart"></div>
+          <div id="severity-legend" class="chart-legend"></div>
+        </section>
+        <section class="panel services-panel" aria-labelledby="services-title">
+          <div class="panel-heading"><div><div class="panel-eyebrow">DEPENDENCY STATUS</div><h2 id="services-title">Service health</h2></div><div class="service-heading-meta"><span id="last-signal" class="panel-unit">NO SIGNALS RECEIVED</span><span id="service-summary" class="health-chip">PROBING</span></div></div>
+          <div id="service-health-list" class="service-list" aria-live="polite"><div class="service-health-placeholder">Checking dependencies…</div></div>
+        </section>
       </div>
-    </aside>
 
-    <main class="main-content" id="main">
-      <header class="topbar" id="top">
-        <div class="breadcrumbs"><span>Acme Cloud</span><span class="breadcrumb-slash">/</span><b>Incident operations</b><span class="env-pill"><i></i> DEMO ENVIRONMENT</span></div>
-        <div class="topbar-actions"><span class="updated-label">Updated <b id="updated-at">—</b></span><button class="icon-button" id="refresh" title="Refresh dashboard" aria-label="Refresh dashboard"><svg viewBox="0 0 20 20"><path d="M16.5 8A6.7 6.7 0 0 0 4.9 5.7L3.5 7M3.5 7V3.5M3.5 7H7m-3.5 5a6.7 6.7 0 0 0 11.6 2.3l1.4-1.3m0 0v3.5m0-3.5H13"/></svg></button><button id="trigger" class="button-primary"><svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg><span>Run incident drill</span></button></div>
-      </header>
+      <div class="center-column">
+        <section class="panel incident-panel" aria-labelledby="incident-table-title">
+          <div class="panel-heading incident-heading"><div><div class="panel-eyebrow">ACTIVE SIGNALS · AUTO-REFRESH 15S</div><h2 id="incident-table-title">Incident register</h2></div><div class="incident-count"><span class="live-dot"></span><span id="table-total">0</span> RECORDS</div></div>
+          <div class="table-toolbar"><label class="search-box"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.7"/><path d="m13 13 4 4"/></svg><input id="search-input" type="search" placeholder="Search incidents or services" autocomplete="off" aria-label="Search incidents"><kbd>/</kbd></label><div class="filter-tabs" role="group" aria-label="Filter incidents"><button class="filter-tab active" data-filter="all" aria-pressed="true">All</button><button class="filter-tab" data-filter="open" aria-pressed="false">Open</button><button class="filter-tab" data-filter="critical" aria-pressed="false">Critical</button><button class="filter-tab" data-filter="resolved" aria-pressed="false">Resolved</button></div></div>
+          <div class="table-scroll"><table class="incident-table"><thead><tr><th>INCIDENT / SIGNAL</th><th>SEVERITY</th><th>SERVICE</th><th>STATUS</th><th>AGE</th></tr></thead><tbody id="incident-list"><tr><td colspan="5" class="table-placeholder">Loading incidents…</td></tr></tbody></table></div>
+          <div class="table-footer"><span><i class="live-dot"></i>Polling live operational data</span><span id="queue-page">—</span></div>
+        </section>
+        <section class="gauge-grid" aria-label="Operations gauges">
+          <article class="gauge-card"><div class="gauge" id="gauge-open" role="img" aria-label="Open incidents"><div class="gauge-inner"><b id="metric-open">—</b><span>OPEN</span></div></div><h3>Open incidents</h3><p id="open-foot">Awaiting signal</p></article>
+          <article class="gauge-card"><div class="gauge gauge-cyan" id="gauge-critical" role="img" aria-label="Critical incidents"><div class="gauge-inner"><b id="metric-critical">—</b><span>CRITICAL</span></div></div><h3>Priority response</h3><p id="critical-foot">No critical incidents</p></article>
+          <article class="gauge-card"><div class="gauge gauge-blue" id="gauge-services" role="img" aria-label="Healthy services"><div class="gauge-inner"><b id="metric-services">—</b><span>HEALTHY</span></div></div><h3>Service reliability</h3><p id="services-foot">Checking dependencies</p></article>
+          <article class="gauge-card"><div class="gauge gauge-blue" id="gauge-events" role="img" aria-label="Events ingested"><div class="gauge-inner"><b id="metric-events">—</b><span>EVENTS / HR</span></div></div><h3>Telemetry intake</h3><p id="storage-label">— STORAGE</p></article>
+        </section>
+        <section class="panel topology-panel" id="architecture" aria-labelledby="topology-title">
+          <div class="panel-heading"><div><div class="panel-eyebrow">REQUEST PATH</div><h2 id="topology-title">Service topology</h2></div><span class="panel-unit">LIVE HEALTH</span></div>
+          <div id="service-map" class="topology-map">
+            <article class="topology-node" data-service="gateway"><span class="topology-icon">⇥</span><span><b>API gateway</b><small>gateway</small></span><i class="node-status" data-node-status="gateway"></i></article><span class="topology-link">HTTP <i></i></span><div class="topology-targets"><article class="topology-node" data-service="inventory"><span class="topology-icon">▧</span><span><b>Inventory</b><small>inventory</small></span><i class="node-status" data-node-status="inventory"></i></article><article class="topology-node" data-service="payment"><span class="topology-icon">▤</span><span><b>Payment</b><small>payment</small></span><i class="node-status" data-node-status="payment"></i></article></div>
+          </div>
+        </section>
+        <section class="panel incident-detail" id="detail" aria-live="polite"><div class="detail-placeholder"><span class="panel-eyebrow">INVESTIGATION WORKSPACE</span><h2>Select an incident</h2><p>Choose a record to inspect its evidence, timeline, and analyst findings.</p></div></section>
+      </div>
 
-      <div class="page-heading"><div><div class="eyebrow">OPERATIONS CENTER <span>/</span> OVERVIEW</div><h1>Incident operations</h1><p>Investigate production signals, understand impact, and follow evidence to cause.</p></div><div class="window-select"><span class="window-dot"></span> Last 60 minutes <span class="chevron">⌄</span></div></div>
-
-      <section class="metric-grid" aria-label="Operational summary">
-        <article class="metric-card"><div class="metric-top"><span>Open incidents</span><span class="metric-icon icon-red"><svg viewBox="0 0 20 20"><path d="M10 2.5 18 17H2L10 2.5Zm0 4v4.5m0 2.5h.01"/></svg></span></div><div class="metric-value" id="metric-open">—</div><div class="metric-foot"><span class="metric-indicator red-indicator"></span><span id="open-foot">Awaiting incident data</span></div></article>
-        <article class="metric-card"><div class="metric-top"><span>Critical severity</span><span class="metric-icon icon-amber"><svg viewBox="0 0 20 20"><path d="M10 3v8m0 3.5h.01M4 17h12L10 3 4 17Z"/></svg></span></div><div class="metric-value" id="metric-critical">—</div><div class="metric-foot"><span id="critical-foot">Across active incidents</span></div></article>
-        <article class="metric-card"><div class="metric-top"><span>Services healthy</span><span class="metric-icon icon-green"><svg viewBox="0 0 20 20"><path d="m4 10 4 4 8-8"/></svg></span></div><div class="metric-value" id="metric-services">—<small> / 3</small></div><div class="metric-foot"><span id="services-foot">Checking dependencies</span></div></article>
-        <article class="metric-card"><div class="metric-top"><span>Events ingested</span><span class="metric-icon icon-blue"><svg viewBox="0 0 20 20"><path d="M2 10h3l2-5 4 10 2-5h5"/></svg></span></div><div class="metric-value" id="metric-events">—</div><div class="metric-foot"><span>Last 60 minutes</span><span class="storage-label" id="storage-label">— storage</span></div></article>
-      </section>
-
-      <section class="activity-panel panel" aria-labelledby="activity-title">
-        <div class="panel-heading activity-heading"><div><div class="section-kicker">TELEMETRY</div><h2 id="activity-title">Event activity</h2><p>Five-minute event volume and errors over the last hour</p></div><span class="activity-legend"><i class="activity-legend-total"></i>Events <i class="activity-legend-errors"></i>Errors</span></div>
-        <div class="activity-chart-wrap"><div class="activity-chart" id="activity-chart" role="img" aria-label="Waiting for telemetry activity data"></div></div>
-      </section>
-
-      <section class="service-overview" id="signals" aria-labelledby="service-overview-title">
-        <div class="service-overview-title"><span class="section-kicker" id="service-overview-title">SERVICE HEALTH</span><span class="last-signal" id="last-signal">Waiting for first signal</span></div>
-        <div class="service-health-list" id="service-health-list" aria-live="polite"><div class="service-health-placeholder">Checking service dependencies…</div></div>
-      </section>
-
-      <section class="incident-workspace" id="incidents" aria-label="Incident queue and investigation">
-        <div class="incident-queue panel">
-          <div class="panel-heading queue-heading"><div><div class="section-title-row"><h2>Incident queue</h2><span class="queue-total" id="queue-total">0</span></div><p>Alerts detected from correlated service signals</p></div><button class="subtle-icon" id="queue-options" aria-label="Incident queue options">···</button></div>
-          <div class="queue-controls"><label class="search-box"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.7"/><path d="m13 13 4 4"/></svg><input id="search-input" type="search" placeholder="Search incidents" autocomplete="off" aria-label="Search incidents"><kbd>/</kbd></label><div class="filter-tabs" role="group" aria-label="Filter incidents"><button class="filter-tab active" data-filter="all" aria-pressed="true">All</button><button class="filter-tab" data-filter="open" aria-pressed="false">Open</button><button class="filter-tab" data-filter="critical" aria-pressed="false">Critical</button><button class="filter-tab" data-filter="resolved" aria-pressed="false">Resolved</button></div></div>
-          <div class="queue-columns"><span>INCIDENT</span><span>SEVERITY</span><span>AGE</span></div>
-          <div id="incident-list" class="incident-list" aria-live="polite"><div class="loading-state"><span class="spinner"></span>Loading incidents</div></div>
-          <div class="queue-footer"><span><i class="footer-pulse"></i> Auto-refreshing every 15s</span><span id="queue-page">—</span></div>
-        </div>
-        <div class="incident-detail panel" id="detail" aria-live="polite"><div class="loading-state detail-loading"><span class="spinner"></span>Loading incident workspace</div></div>
-      </section>
-
-      <section class="system-panel panel" id="architecture" aria-labelledby="system-map-title">
-        <div class="panel-heading system-heading"><div><div class="section-kicker">TOPOLOGY</div><h2 id="system-map-title">Service dependency map</h2><p>Request flow and live health from the demo environment</p></div><span class="topology-scope"><i></i> LIVE TOPOLOGY</span></div>
-        <div class="topology-canvas" id="service-map"><div class="topology-node" data-service="gateway"><div class="node-icon gateway-icon"><svg viewBox="0 0 20 20"><path d="M3 5h14v3H3zm0 7h14v3H3zM6 6.5h.01M6 13.5h.01"/></svg></div><div class="node-copy"><b>API gateway</b><span>gateway</span></div><span class="node-status status-unknown" data-node-status="gateway"></span></div><div class="topology-connector"><span>HTTP</span><i></i></div><div class="topology-dependencies"><div class="topology-node" data-service="inventory"><div class="node-icon inventory-icon"><svg viewBox="0 0 20 20"><path d="m10 2.5 7 4v7l-7 4-7-4v-7l7-4Zm-7 4 7 4 7-4m-7 4v8"/></svg></div><div class="node-copy"><b>Inventory</b><span>inventory</span></div><span class="node-status status-unknown" data-node-status="inventory"></span></div><div class="topology-node" data-service="payment"><div class="node-icon payment-icon"><svg viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M3 8h14m-11 4h3"/></svg></div><div class="node-copy"><b>Payment provider</b><span>payment</span></div><span class="node-status status-unknown" data-node-status="payment"></span></div></div><div class="topology-caption"><span><i class="legend-dot healthy"></i>Healthy</span><span><i class="legend-dot unavailable"></i>Unavailable</span><span class="map-trace-note">Trace IDs correlate the full checkout path</span></div></div>
-      </section>
-
-      <footer class="app-footer"><span>TRACEBACK <span class="footer-separator">/</span> INCIDENT OPERATIONS</span><span><span id="footer-api-state">API status: connecting</span><span class="footer-separator">·</span><a href="/docs">API reference <span aria-hidden="true">↗</span></a></span></footer>
-    </main>
-  </div>
+      <aside class="right-column" aria-label="Operational summaries">
+        <section class="panel severity-summary-panel">
+          <div class="panel-heading"><div><div class="panel-eyebrow">RESPONSE LOAD</div><h2>Incident severity profile</h2></div></div>
+          <div class="priority-score"><div><span>Open workload</span><b id="priority-open">—</b></div><div><span>Critical</span><b id="priority-critical">—</b></div></div>
+          <div id="severity-profile" class="severity-profile" role="img" aria-label="Incident severity profile"></div>
+          <div id="profile-labels" class="profile-labels"></div>
+        </section>
+        <section class="panel recent-panel">
+          <div class="panel-heading"><div><div class="panel-eyebrow">MOST RECENT</div><h2>Latest incidents</h2></div><a class="text-link" href="#incident-table-title">VIEW REGISTER ↓</a></div>
+          <div id="recent-incidents" class="recent-list"></div>
+        </section>
+        <section class="panel queue-health-panel">
+          <div class="panel-heading"><div><div class="panel-eyebrow">ASYNC PROCESSING</div><h2>Analysis queue</h2></div><span id="queue-state" class="queue-state">—</span></div>
+          <div class="queue-stats"><div><b id="job-queued">0</b><span>QUEUED</span></div><div><b id="job-processing">0</b><span>RUNNING</span></div><div><b id="job-failed">0</b><span>FAILED</span></div></div>
+          <div class="queue-track"><i id="queue-progress"></i></div><p id="queue-caption">Waiting for queue telemetry</p>
+        </section>
+        <section class="panel storage-panel"><div class="panel-eyebrow">PERSISTENCE</div><h2 id="storage-name">—</h2><div class="storage-status"><span class="live-dot"></span><span id="footer-api-state">API status: connecting</span></div></section>
+      </aside>
+    </section>
+    <footer class="dashboard-footer"><span>TRACEBACK <i>/</i> INCIDENT OPERATIONS</span><span>Evidence-linked analysis · operator review required</span><a href="/docs">API REFERENCE ↗</a></footer>
+  </main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="/static/app.js"></script>
 </body>

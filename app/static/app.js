@@ -3,289 +3,54 @@ const incidentList = $('#incident-list');
 let incidents = [];
 let selectedId = null;
 let detailLoadedId = null;
-const savedFilter = (() => { try { return localStorage.getItem('traceback.incidentFilter') || 'all'; } catch { return 'all'; } })();
-let activeFilter = ['all', 'open', 'critical', 'resolved'].includes(savedFilter) ? savedFilter : 'all';
+const storedFilter = (() => { try { return localStorage.getItem('traceback.incidentFilter') || 'all'; } catch { return 'all'; } })();
+let activeFilter = ['all','open','critical','resolved'].includes(storedFilter) ? storedFilter : 'all';
 let searchTerm = (() => { try { return localStorage.getItem('traceback.incidentSearch') || ''; } catch { return ''; } })();
 let overview = null;
 let loading = false;
 let refreshTimer = null;
 let requestGeneration = 0;
+const COLORS = {error:'#ff657a',warning:'#ffc857',info:'#27d8b0',debug:'#50a4ff'};
+const SERVICE_NAMES = {gateway:'API gateway',inventory:'Inventory',payment:'Payment'};
+const SERVICE_ICONS = {gateway:'⇥',inventory:'▧',payment:'▤'};
 
-const icons = {
-  gateway: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14v3H3zm0 7h14v3H3zM6 6.5h.01M6 13.5h.01"/></svg>',
-  inventory: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.5 7 4v7l-7 4-7-4v-7l7-4Zm-7 4 7 4 7-4m-7 4v8"/></svg>',
-  payment: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M3 8h14m-11 4h3"/></svg>'
-};
-const serviceNames = {gateway:'API gateway', inventory:'Inventory', payment:'Payment provider'};
-
-function esc(value = '') {
-  return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+function esc(value='') { return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function formatTime(value, options={}) { const date=new Date(value); return !value||Number.isNaN(date.getTime())?'—':new Intl.DateTimeFormat([],{hour:'2-digit',minute:'2-digit',...options}).format(date); }
+function age(value) { const date=new Date(value); if(Number.isNaN(date.getTime())) return '—'; const seconds=Math.max(0,Math.floor((Date.now()-date.getTime())/1000)); return seconds<60?`${seconds}s`:seconds<3600?`${Math.floor(seconds/60)}m`:`${Math.floor(seconds/3600)}h`; }
+function toast(message,error=false) { const el=$('#toast'); el.textContent=message; el.classList.toggle('error',error); el.classList.add('show'); clearTimeout(toast.timer); toast.timer=setTimeout(()=>el.classList.remove('show'),3200); }
+async function api(path,options={}) { const response=await fetch(path,{headers:{'Accept':'application/json',...(options.headers||{})},...options}); let data={}; try{data=await response.json()}catch{} if(!response.ok) throw new Error(data.detail||`Request failed (${response.status})`); return data; }
+function visibleIncidents() { return incidents.filter(item=>{ const state=String(item.status||'').toLowerCase(),severity=String(item.severity||'').toLowerCase(),query=searchTerm.trim().toLowerCase(); const match=activeFilter==='all'||(activeFilter==='critical'?severity==='critical':activeFilter==='resolved'?['resolved','closed'].includes(state):!['resolved','closed'].includes(state)); const text=[item.title,item.service,item.summary,item.severity,item.status].join(' ').toLowerCase(); return match&&(!query||text.includes(query)); }); }
+function renderIncidents() {
+  const rows=visibleIncidents(); $('#table-total').textContent=rows.length; $('#queue-page').textContent=rows.length?`1–${rows.length} / ${rows.length}`:'0 records';
+  if(!rows.length){incidentList.innerHTML=`<tr><td colspan="5" class="table-placeholder"><strong>${incidents.length?'No matching incidents':'No incidents detected'}</strong><small>${incidents.length?'Adjust search or select another filter.':'Run an incident drill to populate live signals.'}</small></td></tr>`; return;}
+  incidentList.innerHTML=rows.map(item=>{const severity=String(item.severity||'info').toLowerCase(),state=String(item.status||'open').toLowerCase(); return `<tr class="incident-row ${item.id===selectedId?'selected':''}" data-id="${esc(item.id)}" tabindex="0" aria-selected="${item.id===selectedId}"><td><b class="row-title">${esc(item.title||'Untitled incident')}</b><small class="row-subtitle">${esc(String(item.id).slice(0,20))}</small></td><td><span class="severity-pill ${esc(severity)}"><i></i>${esc(severity)}</span></td><td><span class="service-cell"><i class="service-mini-dot"></i>${esc(SERVICE_NAMES[item.service]||item.service||'Unknown')}</span></td><td><span class="status-pill ${['resolved','closed'].includes(state)?'resolved':'open'}">${esc(state)}</span></td><td class="mono age-cell">${age(item.started_at||item.detected_at)}</td></tr>`;}).join('');
+  incidentList.querySelectorAll('.incident-row').forEach(row=>{const open=()=>showIncident(row.dataset.id);row.addEventListener('click',open);row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});});
 }
-function dateLabel(value, options = {}) {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', ...options}).format(date);
-}
-function relativeTime(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
-  return `${Math.floor(seconds / 86400)}d`;
-}
-function showToast(message, error = false) {
-  const toast = $('#toast');
-  toast.textContent = message;
-  toast.classList.toggle('error', error);
-  toast.classList.add('show');
-  window.clearTimeout(showToast.timer);
-  showToast.timer = window.setTimeout(() => toast.classList.remove('show'), 3000);
-}
-async function api(path, options = {}) {
-  const response = await fetch(path, {headers:{'Accept':'application/json', ...(options.headers || {})}, ...options});
-  let data;
-  try { data = await response.json(); } catch { data = {}; }
-  if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
-  return data;
-}
-function visibleIncidents() {
-  return incidents.filter(incident => {
-    const severity = String(incident.severity || '').toLowerCase();
-    const status = String(incident.status || '').toLowerCase();
-    const matchesFilter = activeFilter === 'all' || (activeFilter === 'critical' ? severity === 'critical' : activeFilter === 'resolved' ? ['resolved','closed'].includes(status) : !['resolved','closed'].includes(status));
-    const query = searchTerm.trim().toLowerCase();
-    const matchesSearch = !query || [incident.title, incident.service, incident.summary, incident.severity, incident.status].join(' ').toLowerCase().includes(query);
-    return matchesFilter && matchesSearch;
-  });
-}
-function renderIncidentList() {
-  const searchInput = $('#search-input');
-  if (searchInput && searchInput.value !== searchTerm) searchInput.value = searchTerm;
-  const rows = visibleIncidents();
-  $('#queue-total').textContent = rows.length;
-  $('#queue-page').textContent = rows.length ? `1–${rows.length} of ${rows.length}` : '0 incidents';
-  $('#nav-count').textContent = incidents.filter(i => !['resolved','closed'].includes(String(i.status).toLowerCase())).length;
-  if (!rows.length) {
-    const hasFilters = incidents.length > 0;
-    incidentList.innerHTML = `<div class="empty-state"><strong>${hasFilters ? 'No matching incidents' : 'All clear'}</strong><span>${hasFilters ? 'Try changing your filters or search terms.' : 'No incidents are currently in the queue. Run an incident drill to see the investigation workflow.'}</span>${hasFilters ? '<button class="secondary-button" id="clear-filters">Clear filters</button>' : ''}</div>`;
-    $('#clear-filters')?.addEventListener('click', () => { searchTerm = ''; $('#search-input').value = ''; setFilter('all'); });
-    return;
-  }
-  incidentList.innerHTML = rows.map(incident => {
-    const severity = String(incident.severity || 'info').toLowerCase();
-    const selected = incident.id === selectedId;
-    const age = relativeTime(incident.started_at || incident.detected_at);
-    return `<button type="button" class="incident-item ${selected ? 'selected' : ''}" data-id="${esc(incident.id)}" aria-pressed="${selected}" aria-label="${esc(severity)} incident: ${esc(incident.title)}">
-      <span class="incident-grid"><span class="incident-primary"><span class="incident-title">${esc(incident.title)}</span><span class="incident-service"><i class="service-mini-dot"></i>${esc(incident.service || 'unknown service')}</span></span><span class="severity-badge ${esc(severity)}">${esc(severity)}</span><span class="incident-age">${esc(age)}</span></span>
-      <span class="incident-status-line"><span>${esc(incident.status || 'open')}</span><span>${dateLabel(incident.detected_at, {year:undefined})}</span></span>
-    </button>`;
-  }).join('');
-  incidentList.querySelectorAll('.incident-item').forEach(button => button.addEventListener('click', () => showIncident(button.dataset.id)));
-}
-function renderOverview() {
-  if (!overview) return;
-  const open = incidents.filter(i => !['resolved','closed'].includes(String(i.status).toLowerCase()));
-  const critical = open.filter(i => String(i.severity).toLowerCase() === 'critical').length;
-  const services = overview.services || [];
-  const healthy = services.filter(s => s.status === 'healthy').length;
-  const configured = services.filter(s => s.status !== 'unconfigured').length;
-  $('#metric-open').textContent = open.length;
-  $('#metric-critical').textContent = critical;
-  $('#metric-services').innerHTML = `${healthy}<small> / ${configured || 3}</small>`;
-  $('#metric-events').textContent = Number(overview.events_last_hour || 0).toLocaleString();
-  renderActivity(overview.activity || []);
-  $('#open-foot').textContent = open.length ? `${open.length} require attention` : 'No active incidents';
-  $('#critical-foot').textContent = critical ? 'Immediate response recommended' : 'No critical incidents';
-  $('#services-foot').textContent = configured ? `${healthy} healthy · ${configured - healthy} need attention` : 'Service probes not configured';
-  $('#storage-label').textContent = String(overview.storage || 'unknown').toUpperCase();
-  $('#updated-at').textContent = new Intl.DateTimeFormat([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}).format(new Date(overview.generated_at));
-  $('#last-signal').textContent = overview.latest_event_at ? `Latest signal ${relativeTime(overview.latest_event_at)} ago` : 'No signals received yet';
-  const allHealthy = configured > 0 && healthy === configured;
-  const apiState = configured === 0 ? 'API connected · probes not configured' : allHealthy ? 'All systems operational' : `${healthy}/${configured} services healthy`;
-  $('#health-text').textContent = apiState;
-  $('#sidebar-pulse').className = `status-pulse ${allHealthy ? 'healthy' : configured ? 'unavailable' : ''}`;
-  $('#footer-api-state').textContent = `API status: ${allHealthy ? 'operational' : configured ? 'degraded' : 'connected'}`;
-  renderServiceHealth(services);
-}
+function polyline(points,color,width=2.4,dash=''){return `<polyline points="${points}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${dash?`stroke-dasharray="${dash}"`:''}/>`;}
 function renderActivity(buckets) {
-  const chart = $('#activity-chart');
-  if (!chart) return;
-  if (!buckets.length) {
-    chart.setAttribute('aria-label', 'No telemetry activity in the last hour');
-    chart.innerHTML = '<div class="activity-empty">No telemetry received in the last hour</div>';
-    return;
-  }
-  const peak = Math.max(1, ...buckets.map(bucket => Number(bucket.total) || 0));
-  chart.setAttribute('aria-label', `${buckets.reduce((sum, bucket) => sum + (Number(bucket.total) || 0), 0)} events in the last hour, grouped into five-minute intervals`);
-  chart.innerHTML = buckets.map((bucket, index) => {
-    const total = Math.max(0, Number(bucket.total) || 0);
-    const errors = Math.min(total, Math.max(0, Number(bucket.errors) || 0));
-    const height = total ? Math.max(4, Math.round(total / peak * 100)) : 0;
-    const errorHeight = total ? Math.round(errors / peak * 100) : 0;
-    const label = dateLabel(bucket.start, {month:'short', day:'numeric', minute:'2-digit'});
-    return `<div class="activity-column" title="${esc(label)} · ${total} events · ${errors} errors"><span class="activity-bar-stack"><i class="activity-bar-total" style="height:${height}%"></i><i class="activity-bar-errors" style="height:${errorHeight}%"></i></span><span class="activity-tick">${index % 3 === 0 ? esc(new Intl.DateTimeFormat([], {hour:'2-digit', minute:'2-digit'}).format(new Date(bucket.start))) : ''}</span></div>`;
-  }).join('');
+  const host=$('#activity-chart'); if(!host)return; const totals=buckets.map(b=>Number(b.total)||0), errors=buckets.map(b=>Number(b.errors)||0), peak=Math.max(1,...totals); const W=520,H=210,L=42,R=12,T=16,B=31,PW=W-L-R,PH=H-T-B;
+  const x=i=>L+i*(PW/Math.max(1,buckets.length-1)),y=v=>T+PH-(v/peak)*PH;
+  let grid=''; for(let i=0;i<5;i++){const v=peak*i/4,yy=y(v);grid+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#173440"/><text x="${L-8}" y="${yy+4}" text-anchor="end" fill="#8aa3ad" font-size="10">${Math.round(v)}</text>`;}
+  const pts=totals.map((v,i)=>`${x(i)},${y(v)}`).join(' '),errpts=errors.map((v,i)=>`${x(i)},${y(v)}`).join(' ');const labels=buckets.map((b,i)=>i%3===0?`<text x="${x(i)}" y="${H-8}" text-anchor="middle" fill="#8aa3ad" font-size="9">${esc(formatTime(b.start))}</text>`:'').join(''); const dots=totals.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.2" fill="#071820" stroke="#19d7b0" stroke-width="2"><title>${esc(formatTime(buckets[i].start))}: ${v} events, ${errors[i]} errors</title></circle>`).join(''); const area=`${L},${T+PH} ${pts} ${W-R},${T+PH}`;
+  host.innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16d8b0" stop-opacity=".23"/><stop offset="1" stop-color="#16d8b0" stop-opacity="0"/></linearGradient></defs>${grid}<polygon points="${area}" fill="url(#trendFill)"/>${polyline(pts,'#19d7b0',2.7)}${errors.some(Boolean)?polyline(errpts,'#ff657a',1.6,'4 4'):''}${dots}${labels}</svg>`; host.setAttribute('aria-label',`${totals.reduce((a,b)=>a+b,0)} events in twelve five-minute buckets`);
 }
-function renderServiceHealth(services) {
-  const host = $('#service-health-list');
-  host.innerHTML = services.map(service => {
-    const status = service.status || 'unconfigured';
-    const stateLabel = status === 'healthy' ? 'Healthy' : status === 'unavailable' ? 'Unavailable' : status === 'degraded' ? 'Degraded' : 'Not configured';
-    const latency = service.latency_ms == null ? 'health probe' : `${service.latency_ms} ms probe`;
-    document.querySelector(`[data-node-status="${service.name}"]`)?.classList.add(status);
-    const node = document.querySelector(`[data-node-status="${service.name}"]`);
-    if (node) { node.className = `node-status ${status}`; node.setAttribute('aria-label', stateLabel); }
-    return `<article class="service-health-item"><span class="service-health-icon">${icons[service.name] || ''}</span><span class="service-health-copy"><b>${esc(serviceNames[service.name] || service.name)}</b><small>${esc(latency)}</small></span><span class="health-state ${esc(status)}"><i></i>${esc(stateLabel)}</span></article>`;
-  }).join('') || '<div class="service-health-placeholder">No service health data configured.</div>';
-  const scope = document.querySelector('.topology-scope');
-  if (scope) scope.innerHTML = `<i></i> ${services.filter(s => s.status === 'healthy').length}/${services.length || 3} HEALTHY`;
-}
-function parseAttributes(value) {
-  if (!value || typeof value === 'object') return value || {};
-  try { return JSON.parse(value); } catch { return {}; }
-}
-function renderTimeline(events) {
-  if (!events.length) return '<div class="muted">No timeline events attached to this incident.</div>';
-  return `<div class="timeline">${events.slice(0, 8).map(event => {
-    const severity = String(event.severity || '').toLowerCase();
-    const attrs = parseAttributes(event.attributes);
-    const trace = event.trace_id ? ` · trace ${esc(String(event.trace_id).slice(0, 12))}` : '';
-    const latency = attrs.latency_ms != null ? ` · ${esc(attrs.latency_ms)} ms` : '';
-    return `<div class="timeline-row"><span class="timeline-time">${dateLabel(event.timestamp, {month:undefined, day:undefined, year:undefined})}</span><i class="timeline-point ${esc(severity)}"></i><span class="timeline-message"><b>${esc(event.service)}</b> · ${esc(event.message)}${latency}${trace}</span></div>`;
-  }).join('')}</div>`;
-}
-async function showIncident(id) {
-  const generation = ++requestGeneration;
-  selectedId = id;
-  detailLoadedId = null;
-  renderIncidentList();
-  $('#detail').innerHTML = '<div class="loading-state detail-loading"><span class="spinner"></span>Loading investigation evidence</div>';
-  try {
-    const incident = await api(`/incidents/${encodeURIComponent(id)}`);
-    if (generation !== requestGeneration || selectedId !== id) return;
-    const report = incident.report || {};
-    const severity = String(incident.severity || 'info').toLowerCase();
-    const evidence = (incident.evidence || []).map(item => `<div class="evidence-row"><span class="evidence-tag">${esc(item.source_type)}</span><span class="evidence-detail">${esc(item.explanation)}<span class="evidence-source">Source ${esc(item.source_id)}</span></span><span class="evidence-score">${Number(item.relevance || 0).toFixed(2)}</span></div>`).join('') || '<div class="muted">No evidence sources attached.</div>';
-    const runbooks = (report.runbooks || []).map(book => `<article class="runbook"><b>${esc(book.title)}</b> <span class="runbook-source">· ${esc(book.source)}</span><p>${esc(book.text)}</p></article>`).join('') || '<div class="muted">No matching runbook guidance.</div>';
-    const confirm = (report.confirm || []).map(item => `<li>${esc(item)}</li>`).join('') || '<li>Evidence is being collected.</li>';
-    const disconfirm = (report.disconfirm || []).map(item => `<li>${esc(item)}</li>`).join('') || '<li>No counter-checks available yet.</li>';
-    const eventRows = incident.timeline || [];
-    const traceIds = [...new Set(eventRows.map(e => e.trace_id).filter(Boolean))];
-    detailLoadedId = id;
-    const isResolved = ['resolved','closed'].includes(String(incident.status || '').toLowerCase());
-    $('#detail').innerHTML = `<div data-detail-ready="true" class="detail-topline"><div class="detail-breadcrumb"><span>Incident queue</span><span>›</span><strong>Investigation</strong><span class="count-pill">${esc(incident.id.slice(0, 12))}</span></div><div class="detail-actions"><button class="status-button ${isResolved ? 'reopen-button' : 'resolve-button'}" id="toggle-status" type="button">${isResolved ? 'Reopen incident' : 'Resolve incident'}</button><button class="secondary-button" id="copy-incident" type="button">Copy ID</button><button class="action-button" id="reinvestigate" type="button"><svg viewBox="0 0 20 20"><path d="M16.5 8A6.7 6.7 0 0 0 4.9 5.7L3.5 7M3.5 7V3.5M3.5 7H7m-3.5 5a6.7 6.7 0 0 0 11.6 2.3l1.4-1.3"/></svg>Re-run analysis</button></div></div>
-      <div class="detail-head"><div class="detail-heading-row"><div><div class="detail-kicker"><i class="detail-severity-dot ${severity}"></i>${esc(severity.toUpperCase())} SEVERITY <span>·</span> ${esc(String(incident.status || 'open').toUpperCase())}</div><h2 class="detail-title">${esc(incident.title)}</h2></div></div><div class="detail-summary">${esc(incident.summary)}</div><div class="detail-meta"><span>SERVICE <b>${esc(incident.service)}</b></span><span>STARTED <b>${dateLabel(incident.started_at)}</b></span><span>DETECTED <b>${dateLabel(incident.detected_at)}</b></span>${traceIds.length ? `<span>TRACE <b>${traceIds.length} correlated</b></span>` : ''}</div></div>
-      <div class="detail-body"><section class="detail-section"><div class="block-title">LEADING ASSESSMENT <span class="confidence ${esc(report.confidence || '')}">${esc(report.confidence || 'pending')} confidence</span></div><div class="assessment-card"><div class="assessment-label">Most likely cause</div><div class="assessment-copy">${esc(report.assessment || 'Investigation report is being generated.')}</div></div></section>
-      <section class="detail-section hypothesis-grid"><article class="hypothesis-card"><h3><i></i>Supporting signals</h3><ul>${confirm}</ul></article><article class="hypothesis-card disconfirm"><h3><i></i>Counter-checks</h3><ul>${disconfirm}</ul></article></section>
-      <section class="detail-section"><div class="block-title">EVENT TIMELINE <span class="count-pill">${eventRows.length} events</span></div>${renderTimeline(eventRows)}</section>
-      <section class="detail-section"><div class="block-title">LINKED EVIDENCE <span class="count-pill">${(incident.evidence || []).length} sources</span></div><div class="evidence-list">${evidence}</div></section>
-      <section class="detail-section"><div class="block-title">RUNBOOK GUIDANCE</div>${runbooks}</section><div class="detail-attribution">Analysis generated by ${esc(report.generated_by || 'Traceback deterministic investigator')} · Recommendations require operator review.</div></div>`;
-    $('#toggle-status').addEventListener('click', async event => {
-      const button = event.currentTarget;
-      const nextStatus = isResolved ? 'open' : 'resolved';
-      button.disabled = true;
-      try {
-        await api(`/incidents/${encodeURIComponent(id)}/status`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:nextStatus})});
-        const current = incidents.find(item => item.id === id);
-        if (current) current.status = nextStatus;
-        showToast(nextStatus === 'resolved' ? 'Incident resolved' : 'Incident reopened');
-        await refreshDashboard(true);
-      } catch (error) { showToast(error.message || 'Could not update incident status', true); }
-      finally { button.disabled = false; }
-    });
-    $('#copy-incident').addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(incident.id); showToast('Incident ID copied'); }
-      catch { showToast(`Incident ID: ${incident.id}`); }
-    });
-    $('#reinvestigate').addEventListener('click', async event => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      try { await api(`/incidents/${encodeURIComponent(id)}/investigate`, {method:'POST'}); showToast('Investigation queued'); window.setTimeout(() => showIncident(id), 1400); }
-      catch (error) { showToast(error.message, true); }
-      finally { button.disabled = false; }
-    });
-  } catch (error) {
-    if (generation !== requestGeneration || selectedId !== id) return;
-    $('#detail').innerHTML = `<div class="empty-state detail-empty"><strong>Could not load this incident</strong><span>${esc(error.message)}</span><button class="secondary-button" id="retry-detail">Retry</button></div>`;
-    $('#retry-detail')?.addEventListener('click', () => showIncident(id));
-  }
-}
-function setFilter(filter) {
-  activeFilter = filter;
-  try { localStorage.setItem('traceback.incidentFilter', filter); } catch {}
-  document.querySelectorAll('.filter-tab').forEach(button => {
-    const active = button.dataset.filter === filter;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
-  });
-  renderIncidentList();
-  if (!visibleIncidents().some(item => item.id === selectedId)) {
-    const next = visibleIncidents()[0];
-    if (next) showIncident(next.id);
-  }
-}
-async function refreshDashboard(forceDetail = false) {
-  if (loading) {
-    if (forceDetail) {
-      window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(() => refreshDashboard(true), 250);
-    }
-    return;
-  }
-  loading = true;
-  $('#refresh').classList.add('is-loading');
-  try {
-    const [nextIncidents, nextOverview] = await Promise.all([api('/incidents'), api('/ops/overview')]);
-    incidents = nextIncidents;
-    overview = nextOverview;
-    renderOverview();
-    renderIncidentList();
-    if (!selectedId || !incidents.some(i => i.id === selectedId)) selectedId = visibleIncidents()[0]?.id || incidents[0]?.id || null;
-    if (selectedId && (forceDetail || detailLoadedId !== selectedId)) await showIncident(selectedId);
-    else if (!selectedId) { detailLoadedId = null; requestGeneration++; renderEmptyDetail(); }
-  } catch (error) {
-    $('#health-text').textContent = 'API unavailable';
-    $('#sidebar-pulse').className = 'status-pulse unavailable';
-    $('#footer-api-state').textContent = 'API status: unavailable';
-    showToast(error.message || 'Unable to refresh dashboard', true);
-  } finally {
-    loading = false;
-    $('#refresh').classList.remove('is-loading');
-    if (refreshTimer) {
-      window.clearTimeout(refreshTimer);
-      refreshTimer = null;
-      window.setTimeout(() => refreshDashboard(true), 250);
-    }
-  }
-}
-function renderEmptyDetail() {
-  $('#detail').innerHTML = '<div class="empty-state detail-empty"><strong>Select an incident</strong><span>Choose an item from the queue to inspect its timeline, investigation, and evidence.</span></div>';
-}
-$('#trigger').addEventListener('click', async event => {
-  const button = event.currentTarget;
-  button.disabled = true;
-  button.querySelector('span').textContent = 'Running incident drill…';
-  try {
-    const result = await api('/demo/scenarios/bad-deploy/trigger', {method:'POST'});
-    selectedId = result.incident_ids?.at(-1) || null;
-    await refreshDashboard(true);
-    showToast(`Analysis queued · ${result.events_written} events ingested`);
-  } catch (error) { showToast(error.message || 'Incident drill failed', true); }
-  finally { button.disabled = false; button.querySelector('span').textContent = 'Run incident drill'; }
-});
-$('#refresh').addEventListener('click', () => refreshDashboard(true));
-$('#search-input').addEventListener('input', event => { searchTerm = event.target.value; try { localStorage.setItem('traceback.incidentSearch', searchTerm); } catch {} renderIncidentList(); });
-document.querySelectorAll('.filter-tab').forEach(button => button.addEventListener('click', () => setFilter(button.dataset.filter)));
-const resolvedFilterButton = document.querySelector('[data-filter="resolved"]');
-if (resolvedFilterButton) resolvedFilterButton.setAttribute('aria-pressed', String(activeFilter === 'resolved'));
-document.querySelectorAll('.filter-tab').forEach(button => button.classList.toggle('active', button.dataset.filter === activeFilter));
-$('#search-input').value = searchTerm;
-document.addEventListener('keydown', event => {
-  if (event.key === '/' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) { event.preventDefault(); $('#search-input').focus(); }
-  if (event.key === 'Escape' && document.activeElement === $('#search-input')) { $('#search-input').value = ''; searchTerm = ''; renderIncidentList(); $('#search-input').blur(); }
-});
-refreshDashboard();
-window.setInterval(() => refreshDashboard(), 15000);
+function severityCountsFromIncidents(){const counts={critical:0,warning:0,info:0}; incidents.forEach(i=>{if(['resolved','closed'].includes(String(i.status).toLowerCase()))return;const s=String(i.severity||'info').toLowerCase();if(s==='critical'||s==='error')counts.critical++;else if(s==='warning'||s==='medium')counts.warning++;else counts.info++;});return counts;}
+function renderSeverity(){const counts=severityCountsFromIncidents(),entries=[['Critical',counts.critical,'#ff657a'],['Warning',counts.warning,'#ffc857'],['Informational',counts.info,'#27d8b0']],total=Math.max(1,entries.reduce((s,e)=>s+e[1],0)); $('#severity-chart').innerHTML=entries.map(([label,n,color])=>`<div class="severity-row"><span>${label}</span><span class="severity-track"><i style="width:${Math.max(n?4:0,n/total*100)}%;background:${color}"></i></span><b>${n}</b></div>`).join(''); $('#severity-legend').innerHTML=entries.map(([label,n,color])=>`<span><i style="background:${color}"></i>${label} <b>${n}</b></span>`).join(''); $('#severity-profile').innerHTML=entries.map(([label,n,color])=>`<div class="profile-row"><span class="profile-label">${label}</span><span class="profile-track"><i style="width:${Math.max(n?4:0,n/total*100)}%;background:${color}"></i></span><b>${n}</b></div>`).join(''); $('#profile-labels').innerHTML=`<span>${incidents.length} total records</span><span>${incidents.filter(i=>!['resolved','closed'].includes(String(i.status).toLowerCase())).length} active</span>`;}
+function setGauge(id,value,max,color){const el=$(id);if(!el)return;const n=Math.max(0,Number(value)||0),pct=Math.max(4,Math.min(100,n/Math.max(1,max)*100));el.style.setProperty('--gauge-fill',`${pct}%`);el.style.setProperty('--gauge-color',color);}
+function renderServices(services){const host=$('#service-health-list');host.innerHTML=services.map(s=>{const state=s.status||'unconfigured',label=state==='healthy'?'Operational':state==='unavailable'?'Unavailable':state==='degraded'?'Degraded':'Not configured',name=SERVICE_NAMES[s.name]||s.name;const node=document.querySelector(`[data-node-status="${s.name}"]`);if(node)node.className=`node-status ${state}`;return `<article class="service-item"><span class="service-icon ${esc(s.name)}">${SERVICE_ICONS[s.name]||'•'}</span><span class="service-copy"><b>${esc(name)}</b><small>${s.latency_ms==null?'Health probe':`${Number(s.latency_ms)} ms probe`}</small></span><span class="health-label ${esc(state)}"><i></i>${label}</span></article>`;}).join('')||'<div class="service-health-placeholder">No service health data configured.</div>';const healthy=services.filter(s=>s.status==='healthy').length,configured=services.filter(s=>s.status!=='unconfigured').length;$('#service-summary').textContent=`${healthy}/${configured||services.length||3} UP`;$('#service-summary').className=`health-chip ${healthy===(configured||services.length)&&healthy>0?'healthy':'degraded'}`;$('#last-signal').textContent=overview.latest_event_at?`LATEST SIGNAL ${age(overview.latest_event_at)} AGO`:'NO SIGNALS RECEIVED';}
+function renderQueue(){const jobs=overview.jobs||{},queued=Number(jobs.queued||0)+Number(jobs.retry||0),processing=Number(jobs.processing||0),failed=Number(jobs.failed||0),total=queued+processing+failed;$('#job-queued').textContent=queued;$('#job-processing').textContent=processing;$('#job-failed').textContent=failed;$('#queue-state').textContent=failed?'ATTENTION':processing?'PROCESSING':'IDLE';$('#queue-state').className=`queue-state ${failed?'warning':processing?'active':'healthy'}`;$('#queue-progress').style.width=`${total?Math.max(7,processing/total*100):4}%`;$('#queue-caption').textContent=failed?`${failed} failed analysis job${failed===1?'':'s'} need review`:processing?`${processing} job${processing===1?'':'s'} processing`:'No pending analysis jobs';}
+function renderRecent(){const host=$('#recent-incidents'),items=incidents.slice(0,5);host.innerHTML=items.length?items.map(i=>`<button class="recent-item" data-id="${esc(i.id)}"><span class="recent-dot ${esc(String(i.severity||'info').toLowerCase())}"></span><span class="recent-copy"><b>${esc(i.title||'Untitled incident')}</b><small>${esc(SERVICE_NAMES[i.service]||i.service||'Unknown service')} · ${age(i.detected_at)} ago</small></span><span class="recent-arrow">↗</span></button>`).join(''):'<div class="recent-empty">No recent incidents</div>';host.querySelectorAll('.recent-item').forEach(button=>button.addEventListener('click',()=>{document.querySelector('#incidents').scrollIntoView({behavior:'smooth'});showIncident(button.dataset.id);}));}
+function renderOverview(){if(!overview)return;const open=incidents.filter(i=>!['resolved','closed'].includes(String(i.status).toLowerCase())),critical=open.filter(i=>['critical','error'].includes(String(i.severity).toLowerCase())).length,services=overview.services||[],healthy=services.filter(s=>s.status==='healthy').length,configured=services.filter(s=>s.status!=='unconfigured').length;$('#metric-open').textContent=open.length;$('#metric-critical').textContent=critical;$('#metric-services').textContent=`${healthy}/${configured||services.length||3}`;$('#metric-events').textContent=Number(overview.events_last_hour||0).toLocaleString();$('#priority-open').textContent=open.length;$('#priority-critical').textContent=critical;$('#open-foot').textContent=open.length?`${open.length} active records`:'Queue clear';$('#critical-foot').textContent=critical?'Immediate response recommended':'No critical incidents';$('#services-foot').textContent=`${healthy} of ${configured||services.length||3} operational`;
+ const eventMax=Math.max(1,Number(overview.events_last_hour)||0);setGauge('#gauge-open',open.length,Math.max(5,incidents.length),'#ff657a');setGauge('#gauge-critical',critical,Math.max(3,open.length),'#ffc857');setGauge('#gauge-services',healthy,Math.max(1,configured||services.length||3),'#27d8b0');setGauge('#gauge-events',Number(overview.events_last_hour)||0,eventMax,'#50a4ff');$('#storage-label').textContent=`${String(overview.storage||'unknown').toUpperCase()} STORAGE`;
+ const stamp=new Date(overview.generated_at);$('#updated-at').textContent=Number.isNaN(stamp.getTime())?'—':new Intl.DateTimeFormat([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(stamp);const allHealthy=services.length>0&&services.every(s=>s.status==='healthy');$('#health-text').textContent=allHealthy?'ALL SYSTEMS OPERATIONAL':services.some(s=>s.status==='unavailable'||s.status==='degraded')?'SERVICE DEGRADED':'PIPELINE CONNECTED';$('.header-center .live-dot').classList.toggle('warning',!allHealthy&&services.length>0);$('#footer-api-state').textContent=allHealthy?'Services operational':services.length?`${healthy}/${services.length} services healthy`:'API connected';$('#storage-name').textContent=String(overview.storage||'Unknown').toUpperCase();renderActivity(overview.activity||[]);renderSeverity();renderServices(services);renderQueue();}
+function renderTimeline(events){if(!events.length)return '<p class="muted">No timeline events attached to this incident.</p>';return `<div class="detail-timeline">${events.slice(0,12).map(e=>`<div class="timeline-item"><time>${formatTime(e.timestamp)}</time><i class="timeline-dot ${esc(String(e.severity||'info').toLowerCase())}"></i><span><b>${esc(e.service)}</b> · ${esc(e.message)}</span></div>`).join('')}</div>`;}
+async function showIncident(id){const generation=++requestGeneration;selectedId=id;detailLoadedId=null;renderIncidents();$('#detail').innerHTML='<div class="detail-placeholder"><span class="panel-eyebrow">INVESTIGATION WORKSPACE</span><p>Loading evidence…</p></div>';try{const i=await api(`/incidents/${encodeURIComponent(id)}`);if(generation!==requestGeneration||selectedId!==id)return;const r=i.report||{},resolved=['resolved','closed'].includes(String(i.status).toLowerCase()),evidence=(i.evidence||[]).map(e=>`<article class="evidence-card"><span>${esc(e.source_type)}</span><p>${esc(e.explanation)}</p><small>Source ${esc(e.source_id)} · relevance ${Number(e.relevance||0).toFixed(2)}</small></article>`).join('')||'<p class="muted">No linked evidence.</p>',runbooks=(r.runbooks||[]).map(b=>`<article class="runbook-card"><b>${esc(b.title)}</b><p>${esc(b.text)}</p><small>${esc(b.source)}</small></article>`).join('')||'<p class="muted">No matching runbook.</p>',support=(r.confirm||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li>Evidence is still being collected.</li>',counter=(r.disconfirm||[]).map(x=>`<li>${esc(x)}</li>`).join('')||'<li>No counter-checks available.</li>';
+ $('#detail').innerHTML=`<div class="detail-header"><div><div class="panel-eyebrow">SELECTED INVESTIGATION · ${esc(String(i.id).slice(0,16))}</div><h2>${esc(i.title)}</h2></div><span class="severity-pill ${esc(String(i.severity||'info').toLowerCase())}"><i></i>${esc(i.severity||'info')}</span></div><p class="detail-summary">${esc(i.summary)}</p><div class="detail-meta"><span>${esc(SERVICE_NAMES[i.service]||i.service)}</span><span>${esc(String(i.status||'open').toUpperCase())}</span><span>STARTED ${formatTime(i.started_at,{month:'short',day:'numeric'})}</span></div><div class="detail-actions"><button class="action-button" id="toggle-status">${resolved?'Reopen incident':'Resolve incident'}</button><button class="secondary-button" id="copy-incident">Copy ID</button><button class="secondary-button" id="reinvestigate">Re-run analysis</button></div><div class="detail-scroll"><section><h3>LEADING ASSESSMENT <span class="confidence ${esc(r.confidence||'')}">${esc(r.confidence||'pending')} confidence</span></h3><article class="assessment-card"><b>Most likely cause</b><p>${esc(r.assessment||'Investigation is being generated.')}</p></article></section><section class="hypothesis-grid"><article><h3>Supporting signals</h3><ul>${support}</ul></article><article><h3>Counter-checks</h3><ul>${counter}</ul></article></section><section><h3>EVENT TIMELINE</h3>${renderTimeline(i.timeline||[])}</section><section><h3>LINKED EVIDENCE · ${(i.evidence||[]).length}</h3>${evidence}</section><section><h3>RUNBOOK GUIDANCE</h3>${runbooks}</section></div>`;
+ $('#toggle-status').addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;try{const status=resolved?'open':'resolved';await api(`/incidents/${encodeURIComponent(id)}/status`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});const local=incidents.find(x=>x.id===id);if(local)local.status=status;toast(status==='resolved'?'Incident resolved':'Incident reopened');await refreshDashboard(true);}catch(err){toast(err.message,true);}finally{b.disabled=false;}});$('#copy-incident').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(i.id);toast('Incident ID copied');}catch{toast(`Incident ID: ${i.id}`);}});$('#reinvestigate').addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;try{await api(`/incidents/${encodeURIComponent(id)}/investigate`,{method:'POST'});toast('Investigation queued');setTimeout(()=>showIncident(id),1200);}catch(err){toast(err.message,true);}finally{b.disabled=false;}});detailLoadedId=id;
+ }catch(err){if(generation!==requestGeneration)return;$('#detail').innerHTML=`<div class="detail-placeholder"><span class="panel-eyebrow">INVESTIGATION UNAVAILABLE</span><h2>Could not load incident</h2><p>${esc(err.message)}</p><button class="secondary-button" id="retry-detail">Retry</button></div>`;$('#retry-detail').addEventListener('click',()=>showIncident(id));}}
+function renderEmpty(){requestGeneration++;detailLoadedId=null;$('#detail').innerHTML='<div class="detail-placeholder"><span class="panel-eyebrow">INVESTIGATION WORKSPACE</span><h2>Select an incident</h2><p>Select a row from the incident register to inspect evidence, timeline, and analyst findings.</p></div>';}
+function setFilter(filter){activeFilter=filter;try{localStorage.setItem('traceback.incidentFilter',filter);}catch{}document.querySelectorAll('.filter-tab').forEach(b=>{const active=b.dataset.filter===filter;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});renderIncidents();const next=visibleIncidents()[0];if(next&&next.id!==selectedId)showIncident(next.id);else if(!next)renderEmpty();}
+async function refreshDashboard(forceDetail=false){if(loading){if(forceDetail){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>refreshDashboard(true),250);}return;}loading=true;$('#refresh').classList.add('is-loading');try{const [next,summary]=await Promise.all([api('/incidents'),api('/ops/overview')]);incidents=next;overview=summary;renderOverview();renderIncidents();if(!selectedId||!incidents.some(i=>i.id===selectedId))selectedId=visibleIncidents()[0]?.id||incidents[0]?.id||null;if(selectedId&&(forceDetail||detailLoadedId!==selectedId))await showIncident(selectedId);else if(!selectedId)renderEmpty();renderRecent();}catch(err){$('#health-text').textContent='API UNAVAILABLE';$('#footer-api-state').textContent='API status: unavailable';$('.header-center .live-dot').classList.add('warning');toast(err.message||'Dashboard refresh failed',true);}finally{loading=false;$('#refresh').classList.remove('is-loading');if(refreshTimer){clearTimeout(refreshTimer);refreshTimer=null;setTimeout(()=>refreshDashboard(true),250);}}}
+$('#trigger').addEventListener('click',async e=>{const b=e.currentTarget;b.disabled=true;b.querySelector('span:last-child').textContent='Running drill…';try{const r=await api('/demo/scenarios/bad-deploy/trigger',{method:'POST'});selectedId=r.incident_ids?.at(-1)||null;await refreshDashboard(true);toast(`Incident drill queued · ${r.events_written||0} events`);}catch(err){toast(err.message,true);}finally{b.disabled=false;b.querySelector('span:last-child').textContent='Run incident drill';}});
+$('#refresh').addEventListener('click',()=>refreshDashboard(true));$('#search-input').value=searchTerm;$('#search-input').addEventListener('input',e=>{searchTerm=e.target.value;try{localStorage.setItem('traceback.incidentSearch',searchTerm);}catch{}renderIncidents();});document.querySelectorAll('.filter-tab').forEach(b=>b.addEventListener('click',()=>setFilter(b.dataset.filter)));document.querySelectorAll('.filter-tab').forEach(b=>{const on=b.dataset.filter===activeFilter;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));});document.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){e.preventDefault();$('#search-input').focus();}if(e.key==='Escape'&&document.activeElement===$('#search-input')){$('#search-input').value='';searchTerm='';renderIncidents();$('#search-input').blur();}});
+refreshDashboard();window.setInterval(()=>refreshDashboard(),15000);
