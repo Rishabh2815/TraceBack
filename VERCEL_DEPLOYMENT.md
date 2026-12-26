@@ -1,49 +1,45 @@
 # Traceback on Vercel
 
-Traceback is a FastAPI app and Vercel can serve it as a Python Function. The Vercel entry point is configured in `pyproject.toml`; dependencies are in `requirements.txt`.
+Traceback is a FastAPI app served as a Vercel Python Function. The entry point is configured in `pyproject.toml`; dependencies are in `requirements.txt`.
 
-## Deploy
+## Connect PostgreSQL
 
-1. Push this folder to a Git provider, then import it in Vercel, or install the Vercel CLI and run `vercel` from this directory.
-2. For persistent incidents and telemetry, provision a PostgreSQL database (for example, a Neon database connected through the Vercel Marketplace) and add its PostgreSQL connection string as the `DATABASE_URL` environment variable in Vercel.
-3. Deploy with `vercel --prod`, or trigger a production deployment from the Vercel dashboard.
-4. Open the deployment URL. The dashboard is `/`; API documentation is `/docs`.
+1. Import the TraceBack repository into Vercel.
+2. From the linked project directory, provision PostgreSQL with `vercel install neon`, or install a PostgreSQL provider from the Vercel Marketplace.
+3. Connect the integration to the TraceBack project and enable its PostgreSQL environment variables for Production. TraceBack automatically detects `DATABASE_URL`, `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, or `DATABASE_URL_UNPOOLED`.
+4. Redeploy. On startup, TraceBack applies its checked-in SQL migrations; `vercel.json` includes those migrations in the function bundle.
+5. Open the deployment URL. The dashboard is `/`; API documentation is `/docs`.
 
-Set `DATABASE_URL` before deploying. The application requires PostgreSQL and will fail to start without a connection string. The app applies the checked-in versioned SQL migrations on startup; `vercel.json` includes those migration files in the function bundle. The analysis worker must be deployed separately and share the same database.
+Set a persistent PostgreSQL URL before deploying. The application requires PostgreSQL on Vercel and fails startup without a connection string. Use the same database for TraceBack and its separately hosted analysis worker. Vercel's function filesystem is not persistent; `ALLOW_EPHEMERAL_SQLITE=true` is only for a disposable preview, whose records are not durable or shared across function instances.
 
-Optional environment variables:
+## Optional environment variables
 
 | Name | Purpose |
 |---|---|
-| `DATABASE_URL` | Durable PostgreSQL connection string; recommended for all hosted use |
+| `DATABASE_URL`, `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, `DATABASE_URL_UNPOOLED` | PostgreSQL connection URL supplied by the Marketplace integration; any one is detected automatically |
+| `ALLOW_EPHEMERAL_SQLITE` | Set to `true` only for a disposable Vercel preview without PostgreSQL |
 | `INVESTIGATOR_MODE` | `mock` (default) or `openai` |
-| `OPENAI_API_KEY` | Optional model API key when using `openai` mode |
-| `OPENAI_BASE_URL` | Optional OpenAI-compatible API base URL |
-| `OPENAI_MODEL` | Model name; defaults to `gpt-4o-mini` |
+| `OPENAI_API_KEY` | Optional model key for `openai` mode |
+| `OPENAI_BASE_URL` | Optional OpenAI-compatible API endpoint |
+| `OPENAI_MODEL` | Model name for `openai` mode |
 
-Use a pooled PostgreSQL URL if your provider offers one. Keep secrets in Vercel Project Settings; never commit them. Local Docker Compose starts PostgreSQL by default. Existing SQLite records are not automatically transferred. Export and migrate any required data before switching traffic.
+Keep database and model credentials in Vercel Project Settings; never commit secrets. Local Docker Compose starts PostgreSQL by default. SQLite remains available for non-Vercel development when `DATABASE_URL` is unset.
 
 ## Import an existing SQLite database
 
-Stop writes to the SQLite database and create a consistent backup using SQLite's
-`.backup` command. Set `DATABASE_URL` to the destination PostgreSQL database and run
-the following from the repository root against the backup.
+Stop writes to SQLite and create a consistent backup with SQLite's `.backup` command. Point `DATABASE_URL` at the PostgreSQL destination, then run this from the repository root:
 
 ```bash
 python -m scripts.import_sqlite path/to/backup.db
 ```
 
-The import applies the schema and copies records in one transaction. Conflicting
-records are skipped. Review the counts and verify the destination before
-switching traffic. Keep the original backup until verification is complete.
-Vercel's temporary SQLite files may already have disappeared and cannot be
-recovered from the public deployment.
+The import applies the schema and copies records in one transaction. Conflicting records are skipped. Review counts and verify the destination before switching traffic; keep the original backup until verification completes. Vercel temporary SQLite files may already have disappeared and cannot be recovered.
 
 ## Notes
 
-- The FastAPI app is served as a Vercel Function; there is no persistent Uvicorn process on Vercel.
-- Vercel handles HTTP routing to FastAPI. The app's `/static/*` assets, API endpoints, and `/docs` are served through the same application.
-- The Vercel Function writes accepted work to PostgreSQL, but it does not run the long-lived queue worker. Run `python -m app.worker_runner` as a separate always-on service with the same `DATABASE_URL` and application version, or queued analyses will remain pending. A hosted Vercel-only deployment is not a complete async setup.
-- The default deterministic investigator needs no external AI credentials.
+- Vercel serves FastAPI as a function; it does not run a persistent Uvicorn process.
+- Static assets, API routes, and `/docs` are served through the same function.
+- The function writes accepted work to PostgreSQL but does not run the long-lived queue worker. Run `python -m app.worker_runner` as a separate always-on service using the same database and application version, or queued analyses remain pending.
+- The deterministic investigator requires no external model credentials.
 
-See [Vercel's Python runtime documentation](https://vercel.com/docs/functions/runtimes/python) and [FastAPI deployment guide](https://vercel.com/kb/guide/ship-a-fastapi-app-on-vercel) for current platform behavior.
+See [Vercel PostgreSQL](https://vercel.com/docs/postgres), [Vercel storage](https://vercel.com/docs/storage), [Python runtime](https://vercel.com/docs/functions/runtimes/python), and the [FastAPI deployment guide](https://vercel.com/kb/guide/ship-a-fastapi-app-on-vercel).
