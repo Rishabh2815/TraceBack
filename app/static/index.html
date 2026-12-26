@@ -44,6 +44,7 @@
           <div class="table-scroll"><table class="incident-table"><thead><tr><th>INCIDENT / SIGNAL</th><th>SEVERITY</th><th>SERVICE</th><th>STATUS</th><th>AGE</th></tr></thead><tbody id="incident-list"><tr><td colspan="5" class="table-placeholder">Loading incidents…</td></tr></tbody></table></div>
           <div class="table-footer"><span><i class="live-dot"></i>Polling live operational data</span><span id="queue-page">—</span></div>
         </section>
+        <section class="panel incident-detail" id="detail" aria-live="polite"><div class="detail-placeholder"><span class="panel-eyebrow">INVESTIGATION WORKSPACE</span><h2>Select an incident</h2><p>Choose a record to inspect its evidence, timeline, and analyst findings.</p></div></section>
         <section class="gauge-grid" aria-label="Operations gauges">
           <article class="gauge-card"><div class="gauge" id="gauge-open" role="img" aria-label="Open incidents"><div class="gauge-inner"><b id="metric-open">—</b><span>OPEN</span></div></div><h3>Open incidents</h3><p id="open-foot">Awaiting signal</p></article>
           <article class="gauge-card"><div class="gauge gauge-cyan" id="gauge-critical" role="img" aria-label="Critical incidents"><div class="gauge-inner"><b id="metric-critical">—</b><span>CRITICAL</span></div></div><h3>Priority response</h3><p id="critical-foot">No critical incidents</p></article>
@@ -56,7 +57,6 @@
             <article class="topology-node" data-service="gateway"><span class="topology-icon">⇥</span><span><b>API gateway</b><small>gateway</small></span><i class="node-status" data-node-status="gateway"></i></article><span class="topology-link">HTTP <i></i></span><div class="topology-targets"><article class="topology-node" data-service="inventory"><span class="topology-icon">▧</span><span><b>Inventory</b><small>inventory</small></span><i class="node-status" data-node-status="inventory"></i></article><article class="topology-node" data-service="payment"><span class="topology-icon">▤</span><span><b>Payment</b><small>payment</small></span><i class="node-status" data-node-status="payment"></i></article></div>
           </div>
         </section>
-        <section class="panel incident-detail" id="detail" aria-live="polite"><div class="detail-placeholder"><span class="panel-eyebrow">INVESTIGATION WORKSPACE</span><h2>Select an incident</h2><p>Choose a record to inspect its evidence, timeline, and analyst findings.</p></div></section>
       </div>
 
       <aside class="right-column" aria-label="Operational summaries">
