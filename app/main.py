@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from . import db
-from .config import DATABASE_URL, RBAC_BOOTSTRAP_REQUIRED, RBAC_ENABLED, RBAC_KEYS
+from .config import RBAC_BOOTSTRAP_REQUIRED, RBAC_ENABLED, RBAC_KEYS
 from .models import Deployment, EventBatch, TelemetryEvent
 from .scenarios import run_scenario
 
@@ -119,7 +119,7 @@ def ops_overview():
         service_status = list(pool.map(probe, configured))
     return {
         "generated_at": now.isoformat(),
-        "storage": "postgres" if DATABASE_URL else "sqlite",
+        "storage": "postgres",
         "events_last_hour": event_count,
         "activity": activity,
         "latest_event_at": latest[0]["timestamp"] if latest else None,

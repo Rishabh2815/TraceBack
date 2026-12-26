@@ -9,7 +9,7 @@ Traceback is a FastAPI app and Vercel can serve it as a Python Function. The Ver
 3. Deploy with `vercel --prod`, or trigger a production deployment from the Vercel dashboard.
 4. Open the deployment URL. The dashboard is `/`; API documentation is `/docs`.
 
-Vercel's serverless filesystem is not persistent. If `DATABASE_URL` is absent, Traceback uses `/tmp/traceback.db` as a temporary preview fallback. That data is local to a warm function instance and can disappear or differ between instances. Set `DATABASE_URL` before sharing or relying on the deployment. The app applies the checked-in versioned SQL migrations on startup; `vercel.json` includes those migration files in the function bundle. The analysis worker must be deployed separately and share the same database.
+Set `DATABASE_URL` before deploying. The application requires PostgreSQL and will fail to start without a connection string. The app applies the checked-in versioned SQL migrations on startup; `vercel.json` includes those migration files in the function bundle. The analysis worker must be deployed separately and share the same database.
 
 Optional environment variables:
 
@@ -21,7 +21,23 @@ Optional environment variables:
 | `OPENAI_BASE_URL` | Optional OpenAI-compatible API base URL |
 | `OPENAI_MODEL` | Model name; defaults to `gpt-4o-mini` |
 
-Use a pooled PostgreSQL URL if your provider offers one. Keep secrets in Vercel Project Settings; never commit them. Local Docker Compose starts PostgreSQL by default. SQLite remains available for lightweight runs outside Compose when `DATABASE_URL` is unset.
+Use a pooled PostgreSQL URL if your provider offers one. Keep secrets in Vercel Project Settings; never commit them. Local Docker Compose starts PostgreSQL by default. Existing SQLite records are not automatically transferred. Export and migrate any required data before switching traffic.
+
+## Import an existing SQLite database
+
+Stop writes to the SQLite database and create a consistent backup using SQLite's
+`.backup` command. Set `DATABASE_URL` to the destination PostgreSQL database and run
+the following from the repository root against the backup.
+
+```bash
+python -m scripts.import_sqlite path/to/backup.db
+```
+
+The import applies the schema and copies records in one transaction. Conflicting
+records are skipped. Review the counts and verify the destination before
+switching traffic. Keep the original backup until verification is complete.
+Vercel's temporary SQLite files may already have disappeared and cannot be
+recovered from the public deployment.
 
 ## Notes
 

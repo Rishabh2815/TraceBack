@@ -7,7 +7,7 @@ The demo accepts telemetry, detects a service-level anomaly, links relevant chan
 ## Components
 
 1. **Ingestion API:** validates bounded event batches and deployment records. IDs are caller-provided idempotency keys. Duplicate event submissions are acknowledged but not reinserted.
-2. **Event store:** PostgreSQL with time and service indexes in Docker Compose; SQLite with WAL remains available for single-process local runs. Schema changes are tracked in ordered SQL migrations. A production telemetry platform may later add partitioning or a separate analytical store.
+2. **Event store:** PostgreSQL with time and service indexes. Docker Compose provides a local PostgreSQL instance. Schema changes are tracked in ordered SQL migrations. A production telemetry platform may later add partitioning or a separate analytical store.
 3. **Durable job queue:** telemetry and an analysis signal are committed in the same PostgreSQL transaction. One active analysis job coalesces bursts; writes during a running pass request a follow-up pass.
 4. **Analysis worker:** a separate long-running process claims work using PostgreSQL row locks and leases, retries failures with capped exponential backoff, and marks exhausted jobs failed for operator inspection.
 5. **Detector:** explainable event-count and error-rate thresholds with latency signals. A production system should use seasonality-aware baselines and alert deduplication.

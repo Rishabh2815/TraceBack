@@ -38,12 +38,12 @@ def detect_recent(window_minutes: int = 15) -> list[str]:
                     min(e["timestamp"] for e in errors) if errors else start.isoformat(), now.isoformat(), summary))
         evidence = sorted(svc_events, key=lambda e: (e["severity"] not in ("error", "critical"), e["timestamp"]))[:8]
         for i, event in enumerate(evidence):
-            db.execute("INSERT OR IGNORE INTO evidence VALUES(?,?,?,?,?,?)",
+            db.execute("INSERT INTO evidence VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                 (f"{incident_id}-ev-{i}", incident_id, "event", event["id"],
                  0.95 if event["severity"] in ("error", "critical") else 0.55,
                  "Error telemetry from the affected service." if event["severity"] in ("error", "critical") else "Nearby event in the incident window."))
         if deployed:
-            db.execute("INSERT OR IGNORE INTO evidence VALUES(?,?,?,?,?,?)",
+            db.execute("INSERT INTO evidence VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                 (f"{incident_id}-deploy", incident_id, "deployment", deployed["id"], 0.9,
                  "Recent deployment to the affected service; temporal association is not proof of causation."))
         created.append(incident_id)

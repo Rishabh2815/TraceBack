@@ -1,19 +1,16 @@
 import json
-import re
-import sqlite3
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
-from pathlib import Path
 from typing import Any
 
-from .config import DATABASE_PATH, DATABASE_URL, ROOT
+from .config import DATABASE_URL, ROOT
 
 
 MIGRATIONS_DIR = ROOT / "migrations"
 
 
 class PostgresConnection:
-    """Small adapter for the shared SQL used by SQLite and PostgreSQL."""
+    """Manage a PostgreSQL transaction and translate positional placeholders."""
 
     def __init__(self, connection):
         self.connection = connection
@@ -31,10 +28,6 @@ class PostgresConnection:
             self.connection.close()
 
     def execute(self, query: str, params: tuple = ()):
-        ignore_duplicates = bool(re.match(r"\s*INSERT\s+OR\s+IGNORE\s+INTO\s+", query, re.I))
-        if ignore_duplicates:
-            query = re.sub(r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\s+", "INSERT INTO ", query, count=1, flags=re.I)
-            query = query.strip().rstrip(";") + " ON CONFLICT DO NOTHING"
         return self.connection.execute(query.replace("?", "%s"), params)
 
     def executescript(self, script: str):
@@ -44,19 +37,14 @@ class PostgresConnection:
 
 
 def connect():
-    if DATABASE_URL:
-        import psycopg
-        from psycopg.rows import dict_row
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL must be set to a PostgreSQL connection string")
+    import psycopg
+    from psycopg.rows import dict_row
 
-        return PostgresConnection(
-            psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
-        )
-    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DATABASE_PATH, timeout=10)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA journal_mode=WAL")
-    db.execute("PRAGMA foreign_keys=ON")
-    return db
+    return PostgresConnection(
+        psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
+    )
 
 
 def init_db() -> None:
@@ -66,9 +54,8 @@ def init_db() -> None:
         raise RuntimeError(f"No database migrations found in {MIGRATIONS_DIR}")
 
     with connect() as db:
-        if DATABASE_URL:
-            # Prevent two API replicas from applying the same migration concurrently.
-            db.execute("SELECT pg_advisory_xact_lock(824391027)")
+        # Prevent two API replicas from applying the same migration concurrently.
+        db.execute("SELECT pg_advisory_xact_lock(824391027)")
         db.execute("""
             CREATE TABLE IF NOT EXISTS schema_migrations (
                 version INTEGER PRIMARY KEY,
@@ -101,7 +88,7 @@ def iso(value: datetime) -> str:
 
 def insert_event(event: dict[str, Any]) -> bool:
     with connect() as db:
-        cur = db.execute("""INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        cur = db.execute("""INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING""",
             (event["id"], iso(datetime.fromisoformat(event["timestamp"])), event["service"],
              event.get("environment", "demo"), event.get("kind", "log"), event.get("severity", "info"),
              event.get("message", ""), event.get("trace_id"), json.dumps(event.get("attributes", {}))))
@@ -110,7 +97,7 @@ def insert_event(event: dict[str, Any]) -> bool:
 
 def insert_deployment(deploy: dict[str, Any]) -> bool:
     with connect() as db:
-        cur = db.execute("INSERT OR IGNORE INTO deployments VALUES (?, ?, ?, ?, ?, ?)",
+        cur = db.execute("INSERT INTO deployments VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
             (deploy["id"], iso(datetime.fromisoformat(deploy["timestamp"])), deploy["service"],
              deploy["version"], deploy["summary"], deploy.get("environment", "demo")))
         return cur.rowcount > 0
@@ -173,7 +160,7 @@ def insert_events_and_enqueue(events: list[dict[str, Any]]) -> tuple[int, str | 
         inserted = 0
         for event in events:
             cur = db.execute(
-                "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 _event_params(event),
             )
             inserted += int(cur.rowcount > 0)
@@ -185,7 +172,7 @@ def insert_deployment_and_enqueue(deploy: dict[str, Any]) -> tuple[bool, str | N
     """Persist a deployment and its analysis signal in one transaction."""
     with connect() as db:
         cur = db.execute(
-            "INSERT OR IGNORE INTO deployments VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO deployments VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
             _deployment_params(deploy),
         )
         inserted = cur.rowcount > 0
@@ -197,13 +184,13 @@ def record_scenario(deploy: dict[str, Any], events: list[dict[str, Any]]) -> tup
     """Atomically store the seeded demo data and queue its analysis."""
     with connect() as db:
         deploy_cur = db.execute(
-            "INSERT OR IGNORE INTO deployments VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO deployments VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
             _deployment_params(deploy),
         )
         inserted = 0
         for event in events:
             cur = db.execute(
-                "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 _event_params(event),
             )
             inserted += int(cur.rowcount > 0)
@@ -232,8 +219,7 @@ def claim_job(lease_seconds: int = 300) -> dict[str, Any] | None:
                    WHERE (status IN ('queued','retry') AND available_at<=?)
                       OR (status='processing' AND locked_until<=?)
                    ORDER BY created_at, id LIMIT 1"""
-        if DATABASE_URL:
-            query += " FOR UPDATE SKIP LOCKED"
+        query += " FOR UPDATE SKIP LOCKED"
         row = db.execute(query, (now_text, now_text)).fetchone()
         if not row:
             return None
