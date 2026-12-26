@@ -116,9 +116,16 @@ docker compose exec traceback python /app/scripts/benchmark_live.py --api http:/
 The benchmark measures synthetic local traffic on one Docker host with PostgreSQL; it does not establish production capacity.
 
 The latest run and queue checks are recorded in [the production-foundation validation report](reports/production_foundation_validation.md): 120/120 successful healthy checkouts, 81.62 requests/s, 120 correlated traces, 384 telemetry events, and a drained queue. The report also records the PostgreSQL restart, duplicate-delivery, retry, and labeled-evaluation checks.
-## Deploying to Vercel
+## Deploying to Vercel with Neon PostgreSQL
 
-The Vercel function writes jobs to PostgreSQL; it does not run the long-lived worker. Deploy `python -m app.worker_runner` as a separate always-on service using the same `DATABASE_URL`. See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for setup details.
+TraceBack requires persistent PostgreSQL on Vercel; it will not silently fall back to temporary SQLite. The project supports the connected Neon Marketplace integration:
+
+1. In Vercel, open the TraceBack project and confirm the Neon PostgreSQL integration is connected for the **Production** environment.
+2. Ensure the integration exposes one of `DATABASE_URL`, `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, or `DATABASE_URL_UNPOOLED`. TraceBack detects these connection variables automatically.
+3. Redeploy the project. TraceBack applies the checked-in schema migrations on startup.
+4. Verify `GET /ops/overview` reports `"storage": "postgres"` and `GET /incidents` returns the deployment's incident list.
+
+The Neon database is separate from the local Docker PostgreSQL volume, so local incidents do not appear on Vercel unless they are imported or generated there. The Vercel Function queues analysis jobs but does not run the long-lived worker; deploy `python -m app.worker_runner` as a separate always-on service with the same PostgreSQL connection. See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for migration and SQLite import details.
 
 
 ## Live multi-service incident demo
