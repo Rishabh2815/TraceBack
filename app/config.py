@@ -6,7 +6,8 @@ def _role_keys(prefix: str) -> dict[str, str]:
     return {role: os.getenv(f"{prefix}_{role.upper()}_KEY", "").strip() for role in ("viewer", "operator", "admin")}
 
 
-RBAC_ENABLED = os.getenv("RBAC_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
+RBAC_DEFAULT = "false" if os.getenv("VERCEL") else "true"
+RBAC_ENABLED = False if os.getenv("VERCEL") else os.getenv("RBAC_ENABLED", RBAC_DEFAULT).strip().lower() not in {"0", "false", "no", "off"}
 RBAC_KEYS = {"api": _role_keys("RBAC_API")}
 RBAC_BOOTSTRAP_REQUIRED = os.getenv("RBAC_BOOTSTRAP_REQUIRED", "false").strip().lower() in {"1", "true", "yes", "on"}
 
