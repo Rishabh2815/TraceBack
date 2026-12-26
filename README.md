@@ -26,7 +26,7 @@ docker compose up --build
 
 Open [http://localhost:8002](http://localhost:8002). Click **Run bad deploy scenario** to generate telemetry, detect the incident, and inspect its evidence and report. The API docs are at `/docs`.
 
-To run without Docker:
+To run without Docker, provision PostgreSQL and set `DATABASE_URL` in both the API and worker environments:
 
 ```bash
 python -m venv .venv
@@ -45,7 +45,7 @@ python -m app.worker_runner
 ## What is implemented
 
 - Event and deployment ingestion with stable IDs and duplicate-safe writes.
-- PostgreSQL persistence in Docker Compose, with SQLite available for lightweight local runs; schema changes are applied through versioned SQL migrations.
+- PostgreSQL persistence in all environments, with schema changes applied through versioned SQL migrations.
 - A PostgreSQL-backed durable job queue with at-least-once processing, leases, retries, and a separate worker process.
 - Rolling baseline detection, deploy correlation, and evidence selection.
 - Keyword runbook retrieval with a lightweight local TF-IDF style ranker; no embedding service required.
@@ -68,16 +68,15 @@ scenario generator -> POST /events and /deployments -> FastAPI -- transaction --
                                                             -> dashboard/API
 ```
 
-The API writes telemetry and its analysis job in one transaction, then returns 202 Accepted. The worker claims jobs with leases, retries failures with backoff, and reclaims work after a crash. PostgreSQL is the default Compose store; SQLite remains available for lightweight local runs.
+The API writes telemetry and its analysis job in one transaction, then returns 202 Accepted. The worker claims jobs with leases, retries failures with backoff, and reclaims work after a crash. PostgreSQL is the Compose store and is required for all runs.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DATABASE_URL` | Compose PostgreSQL | PostgreSQL connection string; set this for hosted deployments |
+| `DATABASE_URL` | Compose PostgreSQL | Required PostgreSQL connection string outside Compose |
 | `WORKER_POLL_INTERVAL_SECONDS` | `0.5` | Worker idle polling interval |
 | `JOB_LEASE_SECONDS` | `300` | Time before an abandoned job can be reclaimed |
-| `DATABASE_PATH` | `./data/traceback.db` | SQLite database path when `DATABASE_URL` is unset |
 | `INVESTIGATOR_MODE` | `mock` | `mock` or `openai` |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint |
 | `OPENAI_API_KEY` | unset | API key for optional model mode |
