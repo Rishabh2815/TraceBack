@@ -10,9 +10,11 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from . import db
-from .config import RBAC_BOOTSTRAP_REQUIRED, RBAC_ENABLED, RBAC_KEYS
+from .config import RBAC_BOOTSTRAP_REQUIRED, RBAC_ENABLED, RBAC_KEYS, VERCEL
 from .models import Deployment, EventBatch, TelemetryEvent
 from .scenarios import run_scenario
+from .detector import detect_recent
+from .investigator import investigate
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -200,6 +202,13 @@ def get_job_status(job_id: str):
 @app.post("/demo/scenarios/{scenario_id}/trigger", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_role("admin"))])
 def trigger_scenario(scenario_id: str):
     try:
-        return run_scenario(scenario_id)
+        result = run_scenario(scenario_id, queue_analysis=not VERCEL)
+        if VERCEL:
+            incident_ids = detect_recent()
+            for incident_id in incident_ids:
+                investigate(incident_id)
+            result["incident_ids"] = incident_ids
+            result["message"] = "Scenario analyzed synchronously for the serverless deployment."
+        return result
     except ValueError as e:
         raise HTTPException(404, str(e))

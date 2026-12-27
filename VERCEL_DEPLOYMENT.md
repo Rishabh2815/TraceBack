@@ -39,7 +39,7 @@ The import applies the schema and copies records in one transaction. Conflicting
 
 - Vercel serves FastAPI as a function; it does not run a persistent Uvicorn process.
 - Static assets, API routes, and `/docs` are served through the same function.
-- The function writes accepted work to PostgreSQL but does not run the long-lived queue worker. Run `python -m app.worker_runner` as a separate always-on service using the same database and application version, or queued analyses remain pending.
+- The function does not run the long-lived queue worker. The dashboard's demo scenario detects and investigates its seeded incident synchronously on Vercel, so its investigation workspace populates without a worker. Normal telemetry ingestion and explicit re-investigation still enqueue jobs; run `python -m app.worker_runner` as a separate always-on service using the same database and application version to process those jobs.
 - The deterministic investigator requires no external model credentials.
 
 See [Vercel PostgreSQL](https://vercel.com/docs/postgres), [Vercel storage](https://vercel.com/docs/storage), [Python runtime](https://vercel.com/docs/functions/runtimes/python), and the [FastAPI deployment guide](https://vercel.com/kb/guide/ship-a-fastapi-app-on-vercel).

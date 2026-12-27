@@ -180,8 +180,10 @@ def insert_deployment_and_enqueue(deploy: dict[str, Any]) -> tuple[bool, str | N
         return inserted, job_id
 
 
-def record_scenario(deploy: dict[str, Any], events: list[dict[str, Any]]) -> tuple[int, bool, str | None]:
-    """Atomically store the seeded demo data and queue its analysis."""
+def record_scenario(
+    deploy: dict[str, Any], events: list[dict[str, Any]], *, queue_analysis: bool = True
+) -> tuple[int, bool, str | None]:
+    """Atomically store scenario data and optionally queue its analysis."""
     with connect() as db:
         deploy_cur = db.execute(
             "INSERT INTO deployments VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
@@ -194,7 +196,7 @@ def record_scenario(deploy: dict[str, Any], events: list[dict[str, Any]]) -> tup
                 _event_params(event),
             )
             inserted += int(cur.rowcount > 0)
-        job_id = _insert_job(db, "analyze_ingestion", {}, "telemetry-analysis") if inserted else None
+        job_id = _insert_job(db, "analyze_ingestion", {}, "telemetry-analysis") if inserted and queue_analysis else None
         return inserted, deploy_cur.rowcount > 0, job_id
 
 
