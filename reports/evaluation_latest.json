@@ -8,7 +8,7 @@
     "evidence_ids_resolve": true,
     "causality_qualified": true
   },
-  "incident_id": "inc-checkout-202612241810",
-  "incident_reused": true,
-  "scenario_run_id": "308bb38a"
+  "incident_id": "inc-checkout-202701010659",
+  "incident_reused": false,
+  "scenario_run_id": "c050d7e2"
 }
